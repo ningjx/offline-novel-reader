@@ -579,7 +579,7 @@ class Reader {
     if (!this._ttsNav && this._resume) this._resume = null;
     this.chapterIndex = index;
     // 顶部标题只显示章节名（书名由侧栏与状态栏展示）
-    this.el.title.textContent = this.chapters[index].title || '';
+    this.el.title.textContent = normChapterTitle(this.chapters[index].title) || '';
     const { pages } = await this._ensurePages(index);
     let target = 0;
     if (pageIndex >= 0 && pageIndex < pages.length) {
@@ -647,7 +647,7 @@ class Reader {
     if (withTitle && chapter && chapter.title) {
       const h = document.createElement('div');
       h.className = 'page-title';
-      h.textContent = chapter.title;
+      h.textContent = normChapterTitle(chapter.title);
       frag.appendChild(h);
     }
     let cur = null;
@@ -784,7 +784,7 @@ class Reader {
       chapterIndex: this.chapterIndex,
       pageIndex: this.pageIndex,
       percent: p,
-      title: this.chapters[this.chapterIndex].title,
+      title: normChapterTitle(this.chapters[this.chapterIndex].title),
     });
     this.savePos();
   }

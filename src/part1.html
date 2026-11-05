@@ -434,7 +434,7 @@ select.mini{padding:5px 22px 5px 8px; border-radius:7px; border:1px solid var(--
 
 /* 目录抽屉 */
 #dlg-chapters .modal{width:min(420px,100%)}
-#toc-list{list-style:none; max-height:55vh; overflow-y:auto}
+#toc-list{list-style:none; max-height:55vh; overflow-y:auto; position:relative}
 #toc-list li{
   padding:9px 12px; cursor:pointer; border-radius:8px; font-size:13.5px;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -442,23 +442,28 @@ select.mini{padding:5px 22px 5px 8px; border-radius:7px; border:1px solid var(--
 #toc-list li:hover{background:var(--accent-soft)}
 #toc-list li.current{color:var(--accent); font-weight:700}
 #toc-list li .ci{color:var(--muted); font-size:11.5px; margin-right:8px}
-/* 分卷目录：卷标题可折叠，卷内章节缩进显示 */
-#toc-list li.toc-vol{
+/* 分卷目录：每个卷包在 .toc-group 里，卷标题只在本卷内吸顶（滚到卷末会被顶走），
+   因此多个卷标题不会同时叠在顶部 */
+#toc-list li.toc-group{padding:0; background:none; cursor:default; overflow:visible}
+#toc-list li.toc-group:hover{background:none}
+#toc-list .toc-chapters{list-style:none; margin:0; padding:0}
+#toc-list li.toc-group.collapsed .toc-chapters{display:none}
+#toc-list li.toc-group + li.toc-group{margin-top:4px}
+#toc-list .toc-vol{
   position:sticky; top:0; z-index:1;
   display:flex; align-items:center; gap:8px;
   margin:8px 0 4px; padding:8px 10px;
   background:var(--accent-soft); color:var(--accent);
-  font-weight:700; font-size:13px;
+  font-weight:700; font-size:13px; border-radius:8px; cursor:pointer;
 }
-#toc-list li.toc-vol:first-child{margin-top:0}
-#toc-list li.toc-vol:hover{background:color-mix(in srgb, var(--accent) 16%, transparent)}
-#toc-list li.toc-vol .tv-arrow{flex:none; font-size:10px; transition:transform .15s ease}
-#toc-list li.toc-vol.collapsed .tv-arrow{transform:rotate(-90deg)}
-#toc-list li.toc-vol .tv-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-#toc-list li.toc-vol .tv-count{flex:none; font-weight:400; font-size:11.5px; color:var(--muted)}
+#toc-list li.toc-group:first-child .toc-vol{margin-top:0}
+#toc-list .toc-vol:hover{background:color-mix(in srgb, var(--accent) 16%, var(--bg2))}
+#toc-list .toc-vol .tv-arrow{flex:none; font-size:10px; transition:transform .15s ease}
+#toc-list .toc-vol.collapsed .tv-arrow{transform:rotate(-90deg)}
+#toc-list .toc-vol .tv-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#toc-list .toc-vol .tv-count{flex:none; font-weight:400; font-size:11.5px; color:var(--muted)}
 #toc-list li.toc-ch{font-size:13.5px}
 #toc-list li.toc-ch.under-vol{padding-left:26px}
-#toc-list li.toc-ch.vol-hide{display:none}
 
 /* 导入进度覆盖层 */
 #progress-overlay{position:fixed; inset:0; background:var(--overlay); z-index:95;

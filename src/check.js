@@ -861,6 +861,18 @@ function imgUrlOf(text) {
   const m = text.match(/^<img\s*(?:[^>]*?)src\s*=\s*["']?([^"'\s>]+)["']?[^>]*>$/i);
   return m && /^(?:https?:|data:image\/)/i.test(m[1]) ? m[1] : null;
 }
+
+/** 章节标题规范化：章节号与章节名统一用全角冒号「：」分隔。
+ *  「第1章、戒不掉的肌肉反应」「第1章 开始」「第1章戒不掉」→「第1章：戒不掉的肌肉反应」；
+ *  只有章节号、或不是「第X章/节/回…」格式（如 序章、Chapter 12）时原样返回。 */
+function normChapterTitle(title) {
+  const s = String(title || '').trim();
+  const m = s.match(/^(第\s*[0-9０-９零一二三四五六七八九十百千万两〇]+\s*[章节回部集篇])\s*[：:、，,.\-—·]?\s*(.*)$/);
+  if (!m) return s;
+  const head = m[1].replace(/\s+/g, '');
+  const name = (m[2] || '').trim();
+  return name ? head + '：' + name : head;
+}
 /**
  * 把整本小说文本切分为章节数组。
  * 规则: 优先按「第X章/节/回」等标题行识别，「第X卷」作为卷边界（不当作章节）；
@@ -15870,7 +15882,7 @@ class Reader {
     if (!this._ttsNav && this._resume) this._resume = null;
     this.chapterIndex = index;
     // 顶部标题只显示章节名（书名由侧栏与状态栏展示）
-    this.el.title.textContent = this.chapters[index].title || '';
+    this.el.title.textContent = normChapterTitle(this.chapters[index].title) || '';
     const { pages } = await this._ensurePages(index);
     let target = 0;
     if (pageIndex >= 0 && pageIndex < pages.length) {
@@ -15938,7 +15950,7 @@ class Reader {
     if (withTitle && chapter && chapter.title) {
       const h = document.createElement('div');
       h.className = 'page-title';
-      h.textContent = chapter.title;
+      h.textContent = normChapterTitle(chapter.title);
       frag.appendChild(h);
     }
     let cur = null;
@@ -16075,7 +16087,7 @@ class Reader {
       chapterIndex: this.chapterIndex,
       pageIndex: this.pageIndex,
       percent: p,
-      title: this.chapters[this.chapterIndex].title,
+      title: normChapterTitle(this.chapters[this.chapterIndex].title),
     });
     this.savePos();
   }
@@ -16925,6 +16937,8 @@ class App {
   async _importText({ title, sourceName, text, encoding }) {
     const { duplicate, book } = await this.data.importText({ title, sourceName, text });
     if (duplicate) {
+      // 进度层 z-index(95) 高于确认框(90)，不先收起会挡住弹窗导致「卡住」
+      progressUI().done();
       const ok = await confirmDialog({
         title: I18N.t('dupTitle'),
         message: I18N.t('dupMsgHtml', { title: escapeHtml(book.title) }),
@@ -17327,42 +17341,60 @@ class App {
     const collapsed = this._tocCollapsed;
 
     let lastVol = -2;   // -2 与「无卷」的 -1 区分
+    let volList = null; // 当前卷的章节容器（卷外章节直接挂在 ul 上）
     titles.forEach((t, i) => {
       const vs = volStartOf[i];
       if (vs >= 0 && vs !== lastVol) {
         const v = volByStart.get(vs);
         const vi = vols.findIndex(x => x.start === vs);
         const count = (vi + 1 < vols.length ? vols[vi + 1].start : titles.length) - vs;
-        const hd = document.createElement('li');
+        // 每个卷包一层容器：卷标题只在自己的卷内吸顶，滚到卷末会被顶走，
+        // 多个卷标题就不会同时叠在顶部
+        const grp = document.createElement('li');
+        grp.className = 'toc-group';
+        const hd = document.createElement('div');
         hd.className = 'toc-vol';
         hd.dataset.vol = String(vs);
-        if (collapsed.has(vs)) hd.classList.add('collapsed');
+        if (collapsed.has(vs)) { hd.classList.add('collapsed'); grp.classList.add('collapsed'); }
         hd.innerHTML = `<span class="tv-arrow">▾</span><span class="tv-title">${escapeHtml(v ? v.title : '')}</span>`
           + `<span class="tv-count">${I18N.t('metaChap', { n: count })}</span>`;
         hd.onclick = () => {
           const nowCollapsed = !collapsed.has(vs);
           if (nowCollapsed) collapsed.add(vs); else collapsed.delete(vs);
           hd.classList.toggle('collapsed', nowCollapsed);
-          let el = hd.nextElementSibling;
-          while (el && !el.classList.contains('toc-vol')) {
-            el.classList.toggle('vol-hide', nowCollapsed);
-            el = el.nextElementSibling;
-          }
+          grp.classList.toggle('collapsed', nowCollapsed);
         };
-        ul.appendChild(hd);
+        volList = document.createElement('ul');
+        volList.className = 'toc-chapters';
+        grp.appendChild(hd);
+        grp.appendChild(volList);
+        ul.appendChild(grp);
         lastVol = vs;
       }
       const li = document.createElement('li');
-      li.className = 'toc-ch' + (vs >= 0 ? ' under-vol' : '') + (vs >= 0 && collapsed.has(vs) ? ' vol-hide' : '');
-      li.innerHTML = `<span class="ci">${i + 1}</span>${escapeHtml(t)}`;
+      li.className = 'toc-ch' + (vs >= 0 ? ' under-vol' : '');
+      li.innerHTML = `<span class="ci">${i + 1}</span>${escapeHtml(normChapterTitle(t))}`;
       if (i === this.reader.chapterIndex) li.classList.add('current');
       li.onclick = () => {
         $('#dlg-chapters').style.display = 'none';
         this.reader.gotoChapter(i, 0);
       };
-      ul.appendChild(li);
+      (volList && vs >= 0 ? volList : ul).appendChild(li);
     });
     $('#dlg-chapters').style.display = 'flex';
+    // 打开目录时定位到当前章节（居中显示），而不是从第一章开始。
+    // 立刻滚一次，下一帧再滚一次：弹窗刚显示时布局可能还没稳定。
+    const curLi = ul.querySelector('li.current');
+    if (curLi) {
+      const centerOnCurrent = () => {
+        if (!ul.clientHeight) return;
+        // 用 offsetTop/offsetHeight（布局值）而不是 getBoundingClientRect：
+        // 弹窗有缩放进入动画，rect 会带上 transform，算出来会偏
+        ul.scrollTop = Math.max(0, curLi.offsetTop - (ul.clientHeight - curLi.offsetHeight) / 2);
+      };
+      centerOnCurrent();
+      requestAnimationFrame(centerOnCurrent);
+    }
   }
 
   /* ---------- 事件总线 ---------- */

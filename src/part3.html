@@ -32,6 +32,18 @@ function imgUrlOf(text) {
   const m = text.match(/^<img\s*(?:[^>]*?)src\s*=\s*["']?([^"'\s>]+)["']?[^>]*>$/i);
   return m && /^(?:https?:|data:image\/)/i.test(m[1]) ? m[1] : null;
 }
+
+/** 章节标题规范化：章节号与章节名统一用全角冒号「：」分隔。
+ *  「第1章、戒不掉的肌肉反应」「第1章 开始」「第1章戒不掉」→「第1章：戒不掉的肌肉反应」；
+ *  只有章节号、或不是「第X章/节/回…」格式（如 序章、Chapter 12）时原样返回。 */
+function normChapterTitle(title) {
+  const s = String(title || '').trim();
+  const m = s.match(/^(第\s*[0-9０-９零一二三四五六七八九十百千万两〇]+\s*[章节回部集篇])\s*[：:、，,.\-—·]?\s*(.*)$/);
+  if (!m) return s;
+  const head = m[1].replace(/\s+/g, '');
+  const name = (m[2] || '').trim();
+  return name ? head + '：' + name : head;
+}
 /**
  * 把整本小说文本切分为章节数组。
  * 规则: 优先按「第X章/节/回」等标题行识别，「第X卷」作为卷边界（不当作章节）；

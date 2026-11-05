@@ -434,7 +434,7 @@ select.mini{padding:5px 22px 5px 8px; border-radius:7px; border:1px solid var(--
 
 /* 目录抽屉 */
 #dlg-chapters .modal{width:min(420px,100%)}
-#toc-list{list-style:none; max-height:55vh; overflow-y:auto}
+#toc-list{list-style:none; max-height:55vh; overflow-y:auto; position:relative}
 #toc-list li{
   padding:9px 12px; cursor:pointer; border-radius:8px; font-size:13.5px;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -442,23 +442,28 @@ select.mini{padding:5px 22px 5px 8px; border-radius:7px; border:1px solid var(--
 #toc-list li:hover{background:var(--accent-soft)}
 #toc-list li.current{color:var(--accent); font-weight:700}
 #toc-list li .ci{color:var(--muted); font-size:11.5px; margin-right:8px}
-/* 分卷目录：卷标题可折叠，卷内章节缩进显示 */
-#toc-list li.toc-vol{
+/* 分卷目录：每个卷包在 .toc-group 里，卷标题只在本卷内吸顶（滚到卷末会被顶走），
+   因此多个卷标题不会同时叠在顶部 */
+#toc-list li.toc-group{padding:0; background:none; cursor:default; overflow:visible}
+#toc-list li.toc-group:hover{background:none}
+#toc-list .toc-chapters{list-style:none; margin:0; padding:0}
+#toc-list li.toc-group.collapsed .toc-chapters{display:none}
+#toc-list li.toc-group + li.toc-group{margin-top:4px}
+#toc-list .toc-vol{
   position:sticky; top:0; z-index:1;
   display:flex; align-items:center; gap:8px;
   margin:8px 0 4px; padding:8px 10px;
   background:var(--accent-soft); color:var(--accent);
-  font-weight:700; font-size:13px;
+  font-weight:700; font-size:13px; border-radius:8px; cursor:pointer;
 }
-#toc-list li.toc-vol:first-child{margin-top:0}
-#toc-list li.toc-vol:hover{background:color-mix(in srgb, var(--accent) 16%, transparent)}
-#toc-list li.toc-vol .tv-arrow{flex:none; font-size:10px; transition:transform .15s ease}
-#toc-list li.toc-vol.collapsed .tv-arrow{transform:rotate(-90deg)}
-#toc-list li.toc-vol .tv-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-#toc-list li.toc-vol .tv-count{flex:none; font-weight:400; font-size:11.5px; color:var(--muted)}
+#toc-list li.toc-group:first-child .toc-vol{margin-top:0}
+#toc-list .toc-vol:hover{background:color-mix(in srgb, var(--accent) 16%, var(--bg2))}
+#toc-list .toc-vol .tv-arrow{flex:none; font-size:10px; transition:transform .15s ease}
+#toc-list .toc-vol.collapsed .tv-arrow{transform:rotate(-90deg)}
+#toc-list .toc-vol .tv-title{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+#toc-list .toc-vol .tv-count{flex:none; font-weight:400; font-size:11.5px; color:var(--muted)}
 #toc-list li.toc-ch{font-size:13.5px}
 #toc-list li.toc-ch.under-vol{padding-left:26px}
-#toc-list li.toc-ch.vol-hide{display:none}
 
 /* 导入进度覆盖层 */
 #progress-overlay{position:fixed; inset:0; background:var(--overlay); z-index:95;
@@ -1646,6 +1651,18 @@ function imgUrlOf(text) {
   // 兼容升级前已导入的书：整段就是一个 <img> 标签（去空白后形如 <imgsrc="...">）
   const m = text.match(/^<img\s*(?:[^>]*?)src\s*=\s*["']?([^"'\s>]+)["']?[^>]*>$/i);
   return m && /^(?:https?:|data:image\/)/i.test(m[1]) ? m[1] : null;
+}
+
+/** 章节标题规范化：章节号与章节名统一用全角冒号「：」分隔。
+ *  「第1章、戒不掉的肌肉反应」「第1章 开始」「第1章戒不掉」→「第1章：戒不掉的肌肉反应」；
+ *  只有章节号、或不是「第X章/节/回…」格式（如 序章、Chapter 12）时原样返回。 */
+function normChapterTitle(title) {
+  const s = String(title || '').trim();
+  const m = s.match(/^(第\s*[0-9０-９零一二三四五六七八九十百千万两〇]+\s*[章节回部集篇])\s*[：:、，,.\-—·]?\s*(.*)$/);
+  if (!m) return s;
+  const head = m[1].replace(/\s+/g, '');
+  const name = (m[2] || '').trim();
+  return name ? head + '：' + name : head;
 }
 /**
  * 把整本小说文本切分为章节数组。
@@ -16656,7 +16673,7 @@ class Reader {
     if (!this._ttsNav && this._resume) this._resume = null;
     this.chapterIndex = index;
     // 顶部标题只显示章节名（书名由侧栏与状态栏展示）
-    this.el.title.textContent = this.chapters[index].title || '';
+    this.el.title.textContent = normChapterTitle(this.chapters[index].title) || '';
     const { pages } = await this._ensurePages(index);
     let target = 0;
     if (pageIndex >= 0 && pageIndex < pages.length) {
@@ -16724,7 +16741,7 @@ class Reader {
     if (withTitle && chapter && chapter.title) {
       const h = document.createElement('div');
       h.className = 'page-title';
-      h.textContent = chapter.title;
+      h.textContent = normChapterTitle(chapter.title);
       frag.appendChild(h);
     }
     let cur = null;
@@ -16861,7 +16878,7 @@ class Reader {
       chapterIndex: this.chapterIndex,
       pageIndex: this.pageIndex,
       percent: p,
-      title: this.chapters[this.chapterIndex].title,
+      title: normChapterTitle(this.chapters[this.chapterIndex].title),
     });
     this.savePos();
   }
@@ -17711,6 +17728,8 @@ class App {
   async _importText({ title, sourceName, text, encoding }) {
     const { duplicate, book } = await this.data.importText({ title, sourceName, text });
     if (duplicate) {
+      // 进度层 z-index(95) 高于确认框(90)，不先收起会挡住弹窗导致「卡住」
+      progressUI().done();
       const ok = await confirmDialog({
         title: I18N.t('dupTitle'),
         message: I18N.t('dupMsgHtml', { title: escapeHtml(book.title) }),
@@ -18113,42 +18132,60 @@ class App {
     const collapsed = this._tocCollapsed;
 
     let lastVol = -2;   // -2 与「无卷」的 -1 区分
+    let volList = null; // 当前卷的章节容器（卷外章节直接挂在 ul 上）
     titles.forEach((t, i) => {
       const vs = volStartOf[i];
       if (vs >= 0 && vs !== lastVol) {
         const v = volByStart.get(vs);
         const vi = vols.findIndex(x => x.start === vs);
         const count = (vi + 1 < vols.length ? vols[vi + 1].start : titles.length) - vs;
-        const hd = document.createElement('li');
+        // 每个卷包一层容器：卷标题只在自己的卷内吸顶，滚到卷末会被顶走，
+        // 多个卷标题就不会同时叠在顶部
+        const grp = document.createElement('li');
+        grp.className = 'toc-group';
+        const hd = document.createElement('div');
         hd.className = 'toc-vol';
         hd.dataset.vol = String(vs);
-        if (collapsed.has(vs)) hd.classList.add('collapsed');
+        if (collapsed.has(vs)) { hd.classList.add('collapsed'); grp.classList.add('collapsed'); }
         hd.innerHTML = `<span class="tv-arrow">▾</span><span class="tv-title">${escapeHtml(v ? v.title : '')}</span>`
           + `<span class="tv-count">${I18N.t('metaChap', { n: count })}</span>`;
         hd.onclick = () => {
           const nowCollapsed = !collapsed.has(vs);
           if (nowCollapsed) collapsed.add(vs); else collapsed.delete(vs);
           hd.classList.toggle('collapsed', nowCollapsed);
-          let el = hd.nextElementSibling;
-          while (el && !el.classList.contains('toc-vol')) {
-            el.classList.toggle('vol-hide', nowCollapsed);
-            el = el.nextElementSibling;
-          }
+          grp.classList.toggle('collapsed', nowCollapsed);
         };
-        ul.appendChild(hd);
+        volList = document.createElement('ul');
+        volList.className = 'toc-chapters';
+        grp.appendChild(hd);
+        grp.appendChild(volList);
+        ul.appendChild(grp);
         lastVol = vs;
       }
       const li = document.createElement('li');
-      li.className = 'toc-ch' + (vs >= 0 ? ' under-vol' : '') + (vs >= 0 && collapsed.has(vs) ? ' vol-hide' : '');
-      li.innerHTML = `<span class="ci">${i + 1}</span>${escapeHtml(t)}`;
+      li.className = 'toc-ch' + (vs >= 0 ? ' under-vol' : '');
+      li.innerHTML = `<span class="ci">${i + 1}</span>${escapeHtml(normChapterTitle(t))}`;
       if (i === this.reader.chapterIndex) li.classList.add('current');
       li.onclick = () => {
         $('#dlg-chapters').style.display = 'none';
         this.reader.gotoChapter(i, 0);
       };
-      ul.appendChild(li);
+      (volList && vs >= 0 ? volList : ul).appendChild(li);
     });
     $('#dlg-chapters').style.display = 'flex';
+    // 打开目录时定位到当前章节（居中显示），而不是从第一章开始。
+    // 立刻滚一次，下一帧再滚一次：弹窗刚显示时布局可能还没稳定。
+    const curLi = ul.querySelector('li.current');
+    if (curLi) {
+      const centerOnCurrent = () => {
+        if (!ul.clientHeight) return;
+        // 用 offsetTop/offsetHeight（布局值）而不是 getBoundingClientRect：
+        // 弹窗有缩放进入动画，rect 会带上 transform，算出来会偏
+        ul.scrollTop = Math.max(0, curLi.offsetTop - (ul.clientHeight - curLi.offsetHeight) / 2);
+      };
+      centerOnCurrent();
+      requestAnimationFrame(centerOnCurrent);
+    }
   }
 
   /* ---------- 事件总线 ---------- */
