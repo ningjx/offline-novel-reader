@@ -30,7 +30,7 @@
 
 ## 🚀 快速开始
 
-1. 下载 **`index.html`**（整个应用就是这一个文件，约 190KB）。
+1. 在 [Releases 页面](https://github.com/ningjx/offline-novel-reader/releases)选择版本，从 **Assets** 下载 `index.html`，也可以直接使用[仓库里的文件](index.html)。
 2. 用 Chrome / Edge / Firefox / Safari 等任意现代浏览器双击打开。
 3. 点击 **⬆ 导入小说**，选择本地 `.txt` / `.md` 文件即可开始阅读。
 4. 书籍、进度、设置会边读边自动保存，刷新页面也不会丢。

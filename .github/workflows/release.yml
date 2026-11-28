@@ -1,0 +1,31 @@
+name: Release reader HTML
+
+on:
+  push:
+    tags:
+      - '**'
+
+jobs:
+  release:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build and test the single-file reader
+        run: |
+          node src/concat.js
+          node --check src/check.js
+          node src/unit-test.js
+
+      - name: Publish index.html to the tag's release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: index.html
+          fail_on_unmatched_files: true
