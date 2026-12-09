@@ -139,8 +139,9 @@ function check(name, cond, detail) {
 
     const pager = new X.ChapterPager({
       pageW: 700, pageH: 800, vPad: 20, fontSize: 18, lineHeight: 1.9,
-      fontFamily: 'serif', breaker: new X.LineBreaker(),
+      fontFamily: 'serif', fontWeight: 450, breaker: new X.LineBreaker(),
     });
+    check('pagination measures body text at the selected weight', pager.font === '450 18px serif');
     const paras = [];
     for (let i = 0; i < 300; i++) paras.push('第' + i + '段。风雨交加，电闪雷鸣，他依然大步向前。'.repeat(2));
     const { pages, charCount, lineCount } = await pager.paginate(paras);

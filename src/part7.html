@@ -83,6 +83,7 @@ class App {
       lang: '',           // '' = 跟随浏览器语言自动检测
       theme: 'light',
       fontSize: 18,
+      fontWeight: 400,
       lineHeight: 1.9,
       fontFamily: 'serif',
       pageWidth: 84,
@@ -163,6 +164,7 @@ class App {
     for (const key of Object.keys(App.DEFAULT_SETTINGS)) {
       this.settings[key] = await this.data.getSetting(key, App.DEFAULT_SETTINGS[key]);
     }
+    this.settings.fontWeight = App._normalizeFontWeight(this.settings.fontWeight);
     this.settings.keyMap = normalizeKeyMap(this.settings.keyMap);
     // ---- 界面语言（设置优先，未设置时跟随浏览器语言）----
     const detect = () => (navigator.language || navigator.languages?.[0] || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -235,11 +237,17 @@ class App {
   }
 
   /* ---------- 设置 ---------- */
+  static _normalizeFontWeight(value) {
+    const weight = Number(value);
+    return Number.isInteger(weight) && weight >= 100 && weight <= 900 ? weight : App.DEFAULT_SETTINGS.fontWeight;
+  }
+
   async setSetting(key, value) {
+    if (key === 'fontWeight') value = App._normalizeFontWeight(value);
     this.settings[key] = value;
     await this.data.setSetting(key, value);
     // 仅影响阅读排版的设置需要重排页面；其余即时生效即可
-    const layoutKeys = new Set(['theme', 'fontSize', 'lineHeight', 'fontFamily', 'pageWidth', 'hitZone', 'indent']);
+    const layoutKeys = new Set(['theme', 'fontSize', 'fontWeight', 'lineHeight', 'fontFamily', 'pageWidth', 'hitZone', 'indent']);
     if (layoutKeys.has(key)) {
       this._applySettings();
     } else if (key === 'ttsRate') {
@@ -268,6 +276,8 @@ class App {
   _syncSettingsDialog() {
     $('#set-theme').value = this.settings.theme;
     $('#set-fontsize').value = String(this.settings.fontSize);
+    $('#set-fontweight').value = String(this.settings.fontWeight);
+    this._previewFontWeight(String(this.settings.fontWeight));
     $('#set-lineheight').value = String(this.settings.lineHeight);
     this._syncFontPicker();
     $('#set-pagewidth').value = String(this.settings.pageWidth);
@@ -335,6 +345,10 @@ class App {
     if (document.activeElement !== box) box.value = builtin ? '' : cur;
     const sample = $('#font-sample');
     if (sample) sample.style.fontFamily = fontStackOf(cur, 'serif');
+  }
+  _previewFontWeight(value) {
+    $('#set-fontweight-value').value = value;
+    $('#font-sample').style.fontWeight = value;
   }
   static get CUSTOM_FONT() { return '__custom__'; }
 
@@ -861,6 +875,8 @@ class App {
     };
     bindSelect('#set-theme', 'theme');
     bindSelect('#set-fontsize', 'fontSize');
+    bindSelect('#set-fontweight', 'fontWeight');
+    $('#set-fontweight').oninput = e => this._previewFontWeight(e.target.value);
     bindSelect('#set-lineheight', 'lineHeight');
     // 字体：内置候选（仅列出本机已安装的）+ 自定义输入
     $('#set-fontfamily').onchange = (e) => {

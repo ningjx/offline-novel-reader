@@ -12,6 +12,12 @@
    ========================================================================== */
 
 /* ---------- 主题变量 (Theme tokens, Strategy: 可切换主题) ---------- */
+/* 显式声明本机 Noto Sans SC 的可变字重，让浏览器使用中间值。 */
+@font-face{
+  font-family:"Noto Sans SC Local";
+  src:local("Noto Sans SC"),local("Noto Sans SC Thin");
+  font-weight:100 900;
+}
 :root{
   --font-family-serif: "Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun","STSong",serif;
   --font-family-sans:  "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
@@ -387,6 +393,9 @@ select.mini{padding:5px 22px 5px 8px; border-radius:7px; border:1px solid var(--
   font-size:16px; line-height:1.7; color:var(--fg);
   overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
 }
+.font-weight-control{display:flex; align-items:center; gap:8px}
+.font-weight-control input{flex:1; min-width:0; margin:0; accent-color:var(--accent)}
+.font-weight-control output{min-width:3ch; text-align:right; font-variant-numeric:tabular-nums}
 .form-check{display:flex; align-items:center; gap:8px; font-size:13.5px; margin:8px 0}
 .form-check input{width:16px; height:16px; accent-color:var(--accent)}
 .help-block{line-height:2; font-size:13.5px}

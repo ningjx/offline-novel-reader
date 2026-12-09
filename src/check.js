@@ -201,7 +201,7 @@ const I18N_LANGS = {
     needText: '正文不能为空',
     // 设置
     setTitle: '⚙ 阅读设置',
-    setTheme: '主题', setFontSize: '字号', setLineHeight: '行距', setFont: '字体',
+    setTheme: '主题', setFontSize: '字号', setFontWeight: '字重', setLineHeight: '行距', setFont: '字体',
     setPageWidth: '页宽',
     setPageTitle: '标签页标题',
     setPageTitlePh: '留空使用默认标题',
@@ -387,7 +387,7 @@ const I18N_LANGS = {
     needTitle: 'Please enter a title',
     needText: 'The text must not be empty',
     setTitle: '⚙ Reader settings',
-    setTheme: 'Theme', setFontSize: 'Font size', setLineHeight: 'Line height', setFont: 'Font',
+    setTheme: 'Theme', setFontSize: 'Font size', setFontWeight: 'Font weight', setLineHeight: 'Line height', setFont: 'Font',
     setPageWidth: 'Page width',
     setPageTitle: 'Browser tab title',
     setPageTitlePh: 'Leave empty for the default title',
@@ -1287,7 +1287,7 @@ class LineBreaker {
     this._measureCache = new Map(); // 缓存 "font|text" → 宽度（上限控制）
     this._cacheMax = 60000;
   }
-  fontString(fontSize, family) { return `${fontSize}px ${family}`; }
+  fontString(fontSize, family, weight = 400) { return `${weight} ${fontSize}px ${family}`; }
   measure(text, font) {
     if (!this.ctx) return null; // 无 canvas 时返回 null → 走估算
     const key = font + '|' + text;
@@ -1349,13 +1349,13 @@ class LineBreaker {
  *  - p: 段落下标  s/e: 该段落内的字符区间（跨页可拆分）
  */
 class ChapterPager {
-  constructor({ pageW, pageH, vPad, fontSize, lineHeight, fontFamily, breaker, indent }) {
+  constructor({ pageW, pageH, vPad, fontSize, fontWeight, lineHeight, fontFamily, breaker, indent }) {
     this.pageW = pageW; this.pageH = pageH; this.vPad = vPad;
     this.fontSize = fontSize; this.lineHeight = lineHeight;
     this.fontFamily = fontFamily;
     this.breaker = breaker;
     this.indent = !!indent;   // 段落首行缩进两个字符（CSS text-indent:2em）
-    this.font = breaker.fontString(fontSize, fontFamily);
+    this.font = breaker.fontString(fontSize, fontFamily, fontWeight);
     this.lineH = Math.round(fontSize * lineHeight);
     this.availH = Math.max(60, pageH - vPad * 2);
     // 段落底部间距（与 CSS .para margin-bottom:.35em 一致），分页时计入避免最后一行被裁切
@@ -1399,7 +1399,7 @@ class ChapterPager {
     if (ttl) {
       const tSize = Math.max(12, Math.round(this.fontSize * 1.12));
       const tLineH = Math.round(tSize * 1.55);
-      const tFont = '700 ' + tSize + 'px ' + this.fontFamily;
+      const tFont = this.breaker.fontString(tSize, this.fontFamily, 700);
       let tLines = 1;
       try { tLines = (await this.breaker.breakLines(ttl, maxW, tFont, tSize)).length || 1; } catch (e) { tLines = 1; }
       titleH = tLines * tLineH + Math.round(this.fontSize * 0.7);
@@ -1584,12 +1584,14 @@ const FONT_PRESETS = {
 };
 /* 旧预设键 → 字体分组（升级时迁移成具体字体名，便于在下拉里选中） */
 const FONT_LEGACY_GROUP = { serif: 'fontGSerif', kai: 'fontGKai', sans: 'fontGSans' };
+const NOTO_SANS_SC_LOCAL = '"Noto Sans SC Local"';
 
 /** 把单个字体名展开为 CSS 字体族列表（中文名补英文别名，最后带上通用族兜底） */
 function fontStackOf(name, generic = 'serif') {
   const n = String(name || '').trim();
   if (!n) return FONT_PRESETS.serif;   // 空 = 自动（与原「宋体系」默认外观一致）
   if (FONT_PRESETS[n]) return FONT_PRESETS[n];
+  if (n.toLowerCase() === 'noto sans sc') return `${NOTO_SANS_SC_LOCAL},"Noto Sans SC",${generic}`;
   const alias = FONT_ALIASES[n.toLowerCase()] || FONT_ALIASES[n] || [];
   const families = [n, ...alias].filter((f, i, a) => a.indexOf(f) === i);
   return families.map(f => /[\s"'\\]/.test(f) ? `"${f}"` : f).join(',') + ',' + generic;
@@ -1653,6 +1655,7 @@ class Reader {
     this.chapterIndex = -1;
     this.pageIndex = -1;
     this._pagesCache = new Map();  // chapterIndex -> {pages, charCount, pagerCtx}
+    this._renderedPage = null;
     this._metrics = null;
     this.reading = false;
     this.readingMode = 'page';     // page: 页级连续朗读
@@ -1686,7 +1689,7 @@ class Reader {
     this._resume = null;   // 换书：朗读断点失效（断点绑定章节索引）
     this.book = book;
     this.chapters = await this.data.loadChapters(book.id);
-    this._pagesCache.clear();
+    this._pagesCache = new Map();
     this.el.root.classList.add('show');
     this.el.root.classList.remove('no-book');   // 有书：阅读区占满、显示正文页框
     this.el.empty.style.display = 'none';
@@ -1711,6 +1714,7 @@ class Reader {
     this.stopReading();
     this.book = null;
     this.chapters = null;
+    this._renderedPage = null;
     // 关闭后回到空态：保留工具栏（常显），进入 no-book 收缩态（只占工具栏高度）
     this.el.root.classList.add('show', 'no-book');
     this.el.empty.style.display = '';
@@ -1732,13 +1736,12 @@ class Reader {
     };
   }
 
-  /** 清空分页缓存，并在当前字符偏移处重新分页（字号 / 字体 / 页宽变化后使用） */
+  /** 用新的排版重新分页，定位到当前可见页的起始字符 */
   _repaginateAtCurrentOffset() {
     if (!this.book) return Promise.resolve();
-    const { pages } = this._pagesCache.get(this.chapterIndex) || { pages: [] };
-    const page = pages[this.pageIndex] || pages[0];
-    const posOffset = page ? page.startChar : 0;
-    this._pagesCache.clear();
+    const rendered = this._renderedPage;
+    const posOffset = rendered && rendered.chapter === this.chapters?.[this.chapterIndex] ? rendered.startChar : 0;
+    this._pagesCache = new Map();
     return this.gotoChapter(this.chapterIndex, -1, posOffset);
   }
 
@@ -1749,6 +1752,7 @@ class Reader {
       pageH: Math.max(200, this._metrics.pageH),
       vPad: 0,   // _refreshMetrics 已扣掉 CSS 上下内边距，这里再扣会重复、白白空掉一大截
       fontSize: s.fontSize,
+      fontWeight: s.fontWeight,
       lineHeight: s.lineHeight,
       fontFamily: fontStackOf(s.fontFamily, s.fontFamily === 'sans' ? 'sans-serif' : 'serif'),
       breaker: this.breaker,
@@ -1757,17 +1761,24 @@ class Reader {
   }
 
   async _ensurePages(chapterIndex) {
-    if (this._pagesCache.has(chapterIndex)) return this._pagesCache.get(chapterIndex);
+    const cache = this._pagesCache;
+    if (cache.has(chapterIndex)) return cache.get(chapterIndex);
     const chapter = this.chapters[chapterIndex];
     const measure = this._makePageMeasurer(chapter);
-    const result = await this._pagerFor().paginate(chapter.paras, chapter.title,
-      measure ? { measure, maxH: this.el.content.clientHeight } : null);
-    this._pagesCache.set(chapterIndex, result);
+    const opts = measure ? { measure, maxH: this.el.content.clientHeight } : null;
+    const pager = this._pagerFor();
+    // 本机字体加载完成后再测宽，避免把回退字体的宽度写进缓存。
+    if (document.fonts && pager.fontFamily.startsWith(NOTO_SANS_SC_LOCAL)) {
+      await document.fonts.load(pager.font).catch(() => {});
+    }
+    const result = await pager.paginate(chapter.paras, chapter.title, opts);
+    if (cache !== this._pagesCache) return result;
+    cache.set(chapterIndex, result);
     // 只保留最近 3 章的分页缓存，防止内存膨胀
-    if (this._pagesCache.size > 3) {
-      for (const key of this._pagesCache.keys()) {
+    if (cache.size > 3) {
+      for (const key of cache.keys()) {
         if (key !== this.chapterIndex && key !== this.chapterIndex + 1 && key !== this.chapterIndex - 1) {
-          this._pagesCache.delete(key);
+          cache.delete(key);
         }
       }
     }
@@ -1791,7 +1802,9 @@ class Reader {
     this.chapterIndex = index;
     // 顶部标题只显示章节名（书名由侧栏与状态栏展示）
     this.el.title.textContent = normChapterTitle(this.chapters[index].title) || '';
+    const cache = this._pagesCache;
     const { pages } = await this._ensurePages(index);
+    if (cache !== this._pagesCache || index !== this.chapterIndex || !this.book) return;
     let target = 0;
     if (pageIndex >= 0 && pageIndex < pages.length) {
       target = pageIndex;
@@ -1814,18 +1827,22 @@ class Reader {
   async nextPage() {
     if (!this.book) return;
     this._resume = null;   // 用户翻页：朗读断点作废
-    const { pages } = await this._ensurePages(this.chapterIndex);
+    const cache = this._pagesCache, index = this.chapterIndex;
+    const { pages } = await this._ensurePages(index);
+    if (cache !== this._pagesCache || index !== this.chapterIndex || !this.book) return;
     if (this.pageIndex < pages.length - 1) { this.pageIndex++; this._render(); this._afterNav(); }
     else if (this.chapterIndex < this.chapters.length - 1) { await this.gotoChapter(this.chapterIndex + 1, 0); }
     else { toast(I18N.t('lastPage')); }
   }
   async prevPage() {
-    if (!this.book) return;
+    if (!this.book || !this._pagesCache.has(this.chapterIndex)) return;
     this._resume = null;   // 用户翻页：朗读断点作废（回到"从当前页头开始朗读"）
     if (this.pageIndex > 0) { this.pageIndex--; this._render(); this._afterNav(); }
     else if (this.chapterIndex > 0) {
-      const { pages } = await this._ensurePages(this.chapterIndex - 1);
-      await this.gotoChapter(this.chapterIndex - 1, pages.length - 1);
+      const cache = this._pagesCache, index = this.chapterIndex;
+      const { pages } = await this._ensurePages(index - 1);
+      if (cache !== this._pagesCache || index !== this.chapterIndex || !this.book) return;
+      await this.gotoChapter(index - 1, pages.length - 1);
     } else { toast(I18N.t('firstPage')); }
   }
   async nextChapter() {
@@ -1918,10 +1935,11 @@ class Reader {
     const src = this.el.content;
     if (!src) return null;
     const W = src.clientWidth, H = src.clientHeight;
+    const cssText = src.style.cssText;
     return (lines, withTitle) => {
       const box = document.createElement('div');
       box.id = 'page-content';          // 复用同一套 CSS（测量是同步的，随即移除）
-      box.style.cssText = src.style.cssText;
+      box.style.cssText = cssText;
       box.style.position = 'fixed';
       box.style.left = '-20000px';
       box.style.top = '0';
@@ -1945,6 +1963,7 @@ class Reader {
     const page = pages[this.pageIndex] || pages[0];
     const root = this.el.content;
     root.textContent = '';
+    this._renderedPage = page ? { chapter, startChar: page.startChar } : null;
     if (!page) return;
     root.appendChild(this._pageFragment(chapter, page.lines, this.pageIndex === 0, false));
     // 折衷保障（零移行、零重排）：仅一次轻量测量——若本页真实渲染高度超出可视区
@@ -1998,8 +2017,9 @@ class Reader {
   _persistPosition() {
     if (!this.book) return;
     const prefix = this._prefixChars(this.chapterIndex);
-    const { pages } = this._pagesCache.get(this.chapterIndex) || { pages: [{ startChar: 0 }] };
+    const { pages } = this._pagesCache.get(this.chapterIndex) || { pages: [] };
     const page = pages[this.pageIndex] || pages[0];
+    if (!page) return;
     const percent = this._currentBookPercent();
     this.data.savePosition({
       bookId: this.book.id,
@@ -2015,6 +2035,7 @@ class Reader {
     this.settings = settings;
     const content = this.el.content;
     content.style.setProperty('--font-size', settings.fontSize + 'px');
+    content.style.fontWeight = String(settings.fontWeight ?? 400);
     content.style.setProperty('--reader-line-height', settings.lineHeight);
     // fontFamily 存的是字体名（旧数据为 serif/kai/sans 三个预设值，同样兼容）
     content.style.fontFamily = fontStackOf(settings.fontFamily,
@@ -2348,6 +2369,7 @@ class App {
       lang: '',           // '' = 跟随浏览器语言自动检测
       theme: 'light',
       fontSize: 18,
+      fontWeight: 400,
       lineHeight: 1.9,
       fontFamily: 'serif',
       pageWidth: 84,
@@ -2428,6 +2450,7 @@ class App {
     for (const key of Object.keys(App.DEFAULT_SETTINGS)) {
       this.settings[key] = await this.data.getSetting(key, App.DEFAULT_SETTINGS[key]);
     }
+    this.settings.fontWeight = App._normalizeFontWeight(this.settings.fontWeight);
     this.settings.keyMap = normalizeKeyMap(this.settings.keyMap);
     // ---- 界面语言（设置优先，未设置时跟随浏览器语言）----
     const detect = () => (navigator.language || navigator.languages?.[0] || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
@@ -2500,11 +2523,17 @@ class App {
   }
 
   /* ---------- 设置 ---------- */
+  static _normalizeFontWeight(value) {
+    const weight = Number(value);
+    return Number.isInteger(weight) && weight >= 100 && weight <= 900 ? weight : App.DEFAULT_SETTINGS.fontWeight;
+  }
+
   async setSetting(key, value) {
+    if (key === 'fontWeight') value = App._normalizeFontWeight(value);
     this.settings[key] = value;
     await this.data.setSetting(key, value);
     // 仅影响阅读排版的设置需要重排页面；其余即时生效即可
-    const layoutKeys = new Set(['theme', 'fontSize', 'lineHeight', 'fontFamily', 'pageWidth', 'hitZone', 'indent']);
+    const layoutKeys = new Set(['theme', 'fontSize', 'fontWeight', 'lineHeight', 'fontFamily', 'pageWidth', 'hitZone', 'indent']);
     if (layoutKeys.has(key)) {
       this._applySettings();
     } else if (key === 'ttsRate') {
@@ -2533,6 +2562,8 @@ class App {
   _syncSettingsDialog() {
     $('#set-theme').value = this.settings.theme;
     $('#set-fontsize').value = String(this.settings.fontSize);
+    $('#set-fontweight').value = String(this.settings.fontWeight);
+    this._previewFontWeight(String(this.settings.fontWeight));
     $('#set-lineheight').value = String(this.settings.lineHeight);
     this._syncFontPicker();
     $('#set-pagewidth').value = String(this.settings.pageWidth);
@@ -2600,6 +2631,10 @@ class App {
     if (document.activeElement !== box) box.value = builtin ? '' : cur;
     const sample = $('#font-sample');
     if (sample) sample.style.fontFamily = fontStackOf(cur, 'serif');
+  }
+  _previewFontWeight(value) {
+    $('#set-fontweight-value').value = value;
+    $('#font-sample').style.fontWeight = value;
   }
   static get CUSTOM_FONT() { return '__custom__'; }
 
@@ -3126,6 +3161,8 @@ class App {
     };
     bindSelect('#set-theme', 'theme');
     bindSelect('#set-fontsize', 'fontSize');
+    bindSelect('#set-fontweight', 'fontWeight');
+    $('#set-fontweight').oninput = e => this._previewFontWeight(e.target.value);
     bindSelect('#set-lineheight', 'lineHeight');
     // 字体：内置候选（仅列出本机已安装的）+ 自定义输入
     $('#set-fontfamily').onchange = (e) => {

@@ -19,7 +19,7 @@ No server, no network, no build step needed to use it — just open the file.
 | 📥 Import | `.txt` / `.md`, multi-select, auto **UTF-8 / GBK / Big5** detection; or paste text; duplicate detection (content hash) with "re-import & reset progress" |
 | 💾 Persistence | All data auto-saved to **IndexedDB** (refreshing never loses anything); automatic localStorage fallback for restricted browsers |
 | 🚚 Migration | **Export backup** → one `.json` (all books + chapters + positions + settings) → **Import backup** on another device (merge or overwrite) |
-| 📖 Reading | Measured pagination (`canvas`-based line breaking), page/chapter nav, TOC drawer, jump-by-percent, keyboard & swipe & tap-zone controls, themes (light/sepia/dark/green), font size / line-height / font family / page width settings |
+| 📖 Reading | Measured pagination (`canvas`-based line breaking), page/chapter nav, TOC drawer, jump-by-percent, keyboard & swipe & tap-zone controls, themes (light/sepia/dark/green), font size / font weight / line-height / font family / page width settings |
 | 🔍 Selection | Select any text → popup bar: **Speak / Copy** |
 | 🌐 Language | Built-in **中文 / English** UI switch (via the **⋯ More** panel in the reading toolbar); follows your browser language the first time, then persists your choice |
 | 🔊 TTS | Browser-native speech synthesis; continuous page-to-page reading with paragraph highlighting, rate & voice selection, speak-selected-text |
@@ -59,7 +59,7 @@ All books, chapters, reading positions and settings are restored.
 
 - **Language**: the **⋯ More** panel in the reading toolbar has a **Language** entry that toggles the whole UI between **中文 and English** (titles, buttons, dialogs, toasts…). On first launch the language follows your browser; afterwards your choice is saved in the settings and travels with the backup.
 - **Navigation**: `←` / `→` or `PageUp` / `PageDown` turn pages; `Home` / `End` jump to chapter start/end; on touch devices swipe left/right; the optional **tap zones** on the page edges flip pages; the **☷** button opens the table of contents; the chapter `«` `»` buttons move chapter by chapter.
-- **Settings / More** (⚙ / ⋯): theme, font size, line height, font family (serif / kai / sans), page width, TTS rate, tap zones, paragraph indent; low-frequency actions (**Export backup, Import backup, Paste import, Help, Language…**) live in the **⋯ More** panel.
+- **Settings / More** (⚙ / ⋯): theme, font size, font weight, line height, font family (serif / kai / sans), page width, TTS rate, tap zones, paragraph indent; low-frequency actions (**Export backup, Import backup, Paste import, Help, Language…**) live in the **⋯ More** panel.
 - **Percent** shown at the toolbar right is the whole-book progress; reopening a book always resumes exactly where you left off.
 
 ## 🔍 Selecting Text

@@ -179,12 +179,18 @@
           <select id="set-theme"><option value="light" data-i18n="theme_light">浅色</option><option value="sepia" data-i18n="theme_sepia">羊皮纸</option><option value="dark" data-i18n="theme_dark">深色</option><option value="green" data-i18n="theme_green">护眼绿</option></select></div>
         <div class="form-row"><label data-i18n="setFontSize">字号</label><select id="set-fontsize"></select></div>
         <div class="form-row"><label data-i18n="setLineHeight">行距</label><select id="set-lineheight"></select></div>
+        <div class="form-row"><label data-i18n="setPageWidth">页宽</label><select id="set-pagewidth"></select></div>
         <div class="form-row"><label data-i18n="setFont">字体</label>
           <select id="set-fontfamily"></select>
           <input id="set-customfont" type="text" data-i18n-ph="fontCustomPh" placeholder="输入字体名，如 思源宋体" autocomplete="off" maxlength="60" style="display:none;margin-top:6px">
           <div id="font-sample" class="font-sample" data-i18n="fontSample">床前明月光，疑是地上霜。</div>
         </div>
-        <div class="form-row"><label data-i18n="setPageWidth">页宽</label><select id="set-pagewidth"></select></div>
+        <div class="form-row"><label for="set-fontweight" data-i18n="setFontWeight">字重</label>
+          <div class="font-weight-control">
+            <input type="range" id="set-fontweight" min="100" max="900" step="1" value="400">
+            <output id="set-fontweight-value" for="set-fontweight" aria-hidden="true">400</output>
+          </div>
+        </div>
       </div>
       <div class="form-row"><label data-i18n="setPageTitle">标签页标题</label>
         <input id="set-pagetitle" type="text" data-i18n-ph="setPageTitlePh" placeholder="留空使用默认标题" autocomplete="off" maxlength="60"></div>
@@ -434,7 +440,7 @@ const I18N_LANGS = {
     needText: '正文不能为空',
     // 设置
     setTitle: '⚙ 阅读设置',
-    setTheme: '主题', setFontSize: '字号', setLineHeight: '行距', setFont: '字体',
+    setTheme: '主题', setFontSize: '字号', setFontWeight: '字重', setLineHeight: '行距', setFont: '字体',
     setPageWidth: '页宽',
     setPageTitle: '标签页标题',
     setPageTitlePh: '留空使用默认标题',
@@ -620,7 +626,7 @@ const I18N_LANGS = {
     needTitle: 'Please enter a title',
     needText: 'The text must not be empty',
     setTitle: '⚙ Reader settings',
-    setTheme: 'Theme', setFontSize: 'Font size', setLineHeight: 'Line height', setFont: 'Font',
+    setTheme: 'Theme', setFontSize: 'Font size', setFontWeight: 'Font weight', setLineHeight: 'Line height', setFont: 'Font',
     setPageWidth: 'Page width',
     setPageTitle: 'Browser tab title',
     setPageTitlePh: 'Leave empty for the default title',
