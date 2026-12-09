@@ -13,9 +13,7 @@ const part2 = read('part2.html');
 const js2 = part2.slice(part2.indexOf('<script type="module">') + '<script type="module">'.length);
 const js = [
   js2,                 // utils, EventBus, storage adapters
-  read('part3.html'),  // decode, splitChapters, worker, DataManager, DictionaryService
-  read('part4.html'),  // en2cn data
-  read('part5.html'),  // cn2en + idioms + chars data
+  read('part3.html'),  // decode, splitChapters, worker, DataManager
   read('part6.html'),  // TTSManager(skip runtime), LineBreaker, ChapterPager, Reader(skip)
 ].join('\n');
 
@@ -62,7 +60,7 @@ const sandbox = {
   setTimeout, clearTimeout, setInterval, clearInterval,
   TextDecoder,
   document: { createElement: () => fakeEl(), querySelector: () => fakeElRoot(), querySelectorAll: () => [], addEventListener: noop, body: fakeElRoot() },
-  window: null,
+  window: {},
   localStorage: global.localStorage,
   navigator: {},
   structuredClone,
@@ -74,7 +72,7 @@ vm.runInContext(js, sandbox, { filename: 'app-parts.js' });
 // class/const/let 声明不挂到全局对象，需在 context 内显式导出后取用
 vm.runInContext(`
   globalThis.__exports = {
-    EventBus, DictionaryService, DataManager, LocalStorageAdapter,
+    EventBus, DataManager, LocalStorageAdapter, RETIRED_SETTINGS, TTSManager,
     LineBreaker, ChapterPager, splitChapters, decodeTextBytes, fnv1a, WORKER_SCRIPT,
     I18N, I18N_LANGS,
   };
@@ -122,81 +120,11 @@ function check(name, cond, detail) {
     check('BOM stripped', bom.text === 'ab', JSON.stringify(bom.text));
   }
 
-  console.log('\n[3] DictionaryService');
+  console.log('\n[3] TTSManager language fallback');
   {
-    const bus = new X.EventBus();
-    const dict = new X.DictionaryService(bus);
-    await dict.init([]);
-    const trCn = dict.translate('好好学习，天天向上');
-    check('cn translate yields segments', trCn.segments.length >= 4, String(trCn.segments.length));
-    check('cn translate has glosses', trCn.segments.some(s => s.gloss), JSON.stringify(trCn.segments.slice(0, 4)));
-    const trEn = dict.translate('look forward to this great day');
-    check('en translate phrase match', trEn.glossText.includes('期望'), trEn.glossText);
-    check('en translate unknown tracking', Array.isArray(trEn.unknown) && trEn.unknown.length === 0, JSON.stringify(trEn.unknown));
-    const trRare = dict.translate('ubiquitous zephyr');
-    check('rare words tracked as unknown', trRare.unknown.length === 2 && trRare.unknown.includes('ubiquitous'), JSON.stringify(trRare.unknown));
-    const ex = dict.explain('一见钟情');
-    check('idiom found in explain', ex && ex.idiom && ex.idiom.word === '一见钟情', JSON.stringify(ex && ex.idiom));
-    const ex2 = dict.explain('这个人很厉害');
-    check('word parse in explain', ex2.words.length >= 2, JSON.stringify(ex2.words));
-    // 复现「成语」标签的全文滑动扫描（若把 i 改成 const 会在此抛错，防止回归）
-    const scan = (text) => {
-      const out = [];
-      for (let i = 0; i < text.length; i++) {
-        for (let L = 4; L >= 3; L--) {
-          const w = text.slice(i, i + L);
-          if (dict.maps.idioms.has(w)) { out.push(w); if (out.length > 40) break; }
-        }
-      }
-      return out;
-    };
-    const found = scan('他这个人总是一见钟情，真是令人敬佩。');
-    check('idiom tab scan finds idiom', found.includes('一见钟情'), JSON.stringify(found));
-    // 中文释义词典 zh
-    check('zh dict size', dict.maps.zh.size >= 150, String(dict.maps.zh.size));
-    const zhg = dict.maps.zh.get('刹那');
-    check('zh gloss content', typeof zhg === 'string' && /瞬间/.test(zhg), zhg);
-    const ex3 = dict.explain('他踌躇片刻，转身离去。');
-    const cz = ex3.words.find(w => w.word === '踌躇');
-    check('explain prefers zh gloss for 踌躇', !!(cz && /犹豫/.test(cz.gloss)), JSON.stringify(cz));
-    const trZh = dict.translate('刹那之间，他踌躇不前。');
-    check('cn translate glossed segments', trZh.segments.some(s => s.gloss), JSON.stringify(trZh.segments.slice(0, 6)));
-    check('cn2en now covers 踌躇', dict.maps.cn2en.has('踌躇') && dict.maps.cn2en.has('刹那'));
-    // 新词典规模与常用词覆盖（ECDICT 英→中 5000 / CEDICT 中→英 7000+）
-    check('en2cn large', dict.maps.en2cn.size >= 4500, String(dict.maps.en2cn.size));
-    check('cn2en large', dict.maps.cn2en.size >= 7000, String(dict.maps.cn2en.size));
-    check('en2cn has computer', /电脑/.test(dict.maps.en2cn.get('computer') || ''), dict.maps.en2cn.get('computer'));
-    check('en2cn phrase look forward to', dict.maps.en2cn.has('look forward to'));
-    check('cn2en covers 图书馆', dict.maps.cn2en.get('图书馆') === 'library', dict.maps.cn2en.get('图书馆'));
-    check('cn2en covers 老师', dict.maps.cn2en.get('老师') === 'teacher', dict.maps.cn2en.get('老师'));
-    check('cn2en covers 美国', /United States/.test(dict.maps.cn2en.get('美国') || ''), dict.maps.cn2en.get('美国'));
-    check('cn2en covers 机会', dict.maps.cn2en.has('机会'));
-    check('explain stays Chinese for zh words', /^[\u4e00-\u9fff，。、；;：:（）()…！？!?]+$/.test(dict.maps.zh.get('踌躇') || ''));
-    // 解释面板保持中文：除 cn2en 显式兜底外，gloss 不得含拉丁字母
-    const exAll = dict.explain('大家都很高兴，觉得很幸福。');
-    const enInZh = exAll.words.filter(w => w.src !== 'cn2en' && /[A-Za-z]/.test(w.gloss));
-    check('explain stays Chinese except cn2en fallback', enInZh.length === 0, JSON.stringify(enInZh));
-    check('zh-sourced explain words dominate', exAll.words.filter(w => w.src === 'zh').length >= 4, JSON.stringify(exAll.words.slice(0, 8)));
-    // 逐字中文兜底：找一个 cn2en 有、zh 没有、且每字都在 chars 中的二字词
-    const miss = [...dict.maps.cn2en.keys()].find(k => k.length === 2 && !dict.maps.zh.has(k) && [...k].every(c => dict.maps.chars.has(c)));
-    if (miss) {
-      const it = dict.explain(miss).words.find(w => w.word === miss);
-      check('chars fallback gives Chinese gloss', !!it && it.src !== 'cn2en' && !/[A-Za-z]/.test(it.gloss || ''), JSON.stringify(it));
-    }
-    check('zh dict batch2 has 高兴', dict.maps.zh.has('高兴'), '高兴 missing');
-    check('zh dict batch2 has 办法', dict.maps.zh.has('办法'), '办法 missing');
-    // custom entry precedence
-    await dict.addCustomEntry('幻辰诀', 'a legendary technique from my novel');
-    const lk = dict.lookup('幻辰诀', 'cn2en');
-    check('custom entry overrides', lk && lk.dict === '自定义', JSON.stringify(lk));
-    await dict.removeCustomEntry('幻辰诀');
-    check('custom entry removed', dict.lookup('幻辰诀', 'cn2en') === null);
-    check('detectLang cn', X.DictionaryService.detectLang('中文测试') === 'cn');
-    check('detectLang en', X.DictionaryService.detectLang('hello world') === 'en');
-    // 翻译方向自动选择：中→英 / 英→中
-    const pickDir = lang => (lang === 'cn' ? 'cn2en' : 'en2cn');
-    check('translate auto direction cn', pickDir(X.DictionaryService.detectLang('你好世界')) === 'cn2en');
-    check('translate auto direction en', pickDir(X.DictionaryService.detectLang('hello world')) === 'en2cn');
+    const tts = new X.TTSManager();
+    check('Chinese text selects zh-CN', tts._langFor('明月照山川。') === 'zh-CN');
+    check('English text selects en-US', tts._langFor('The moon shines.') === 'en-US');
   }
 
   console.log('\n[4] LineBreaker + ChapterPager');
@@ -236,7 +164,8 @@ function check(name, cond, detail) {
   console.log('\n[5] DataManager CRUD + position + backup (localStorage adapter)');
   {
     const bus = new X.EventBus();
-    const dm = new X.DataManager(new X.LocalStorageAdapter(), bus);
+    const adapter = new X.LocalStorageAdapter();
+    const dm = new X.DataManager(adapter, bus);
     dm._worker = {
       split: async text => {
         const r = X.splitChapters(text);
@@ -263,17 +192,31 @@ function check(name, cond, detail) {
     await dm.setSetting('theme', 'dark');
     check('settings round-trip', (await dm.getSetting('theme')) === 'dark');
 
-    // export / overwrite import into a "fresh device"
+    // Simulate settings left by an older app version.
+    const retired = [
+      { key: 'customDict', value: [{ word: '剑来', gloss: '示例' }] },
+      { key: 'selAction', value: 'auto' },
+      { key: 'showPhonetic', value: false },
+    ];
+    for (const { key, value } of retired) await adapter.setSetting(key, value);
     const exported = await dm.exportAll();
+    check('export omits retired settings', exported.settings.map(s => s.key).join(',') === 'theme');
+    await adapter.deleteSettings(X.RETIRED_SETTINGS);
+    check('storage cleanup deletes only retired settings', Object.keys(JSON.parse(global.localStorage.getItem('nr1:settings'))).join(',') === 'theme');
+
+    // Import an older backup into a fresh device.
+    const legacyBackup = { ...exported, settings: [...exported.settings, ...retired] };
     global.localStorage.clear();
     const dm2 = new X.DataManager(new X.LocalStorageAdapter(), new X.EventBus());
     check('export contains book+chapters+position', exported.books.length === 1 && exported.chapters[0].items.length === 2 && exported.positions.length === 1);
-    const rep2 = await dm2.importAll(exported, 'overwrite');
+    const rep2 = await dm2.importAll(legacyBackup, 'overwrite');
     check('overwrite import counts', rep2.books === 1 && rep2.chapters === 2 && rep2.positions === 1 && rep2.settings === 1, JSON.stringify(rep2));
     check('restored position', (await dm2.getPosition(r1.book.id)).chapterIndex === 1);
     // merge skips dupes
-    const rep3 = await dm2.importAll(exported, 'merge');
+    const rep3 = await dm2.importAll(legacyBackup, 'merge');
     check('merge skips duplicates', rep3.skipped === (1 + 2 + 1 + 1), JSON.stringify(rep3));
+
+    check('legacy backup does not restore retired settings', Object.keys(JSON.parse(global.localStorage.getItem('nr1:settings'))).join(',') === 'theme');
 
     // book id stability
     check('bookId reproducible', X.DataManager.bookIdOf(text) === r1.book.id);

@@ -1,13 +1,13 @@
-// Build script: concatenate _build/part*.html into index.html and extract the
+// Build script: concatenate src/part*.html into index.html and extract the
 // inline module script for a syntax check.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const buildDir = __dirname; // 本脚本位于 _build/ 目录内
+const buildDir = __dirname;
 const parts = [];
-for (const p of ['part1', 'part2', 'part3', 'part4', 'part5', 'part6', 'part7', 'part8']) {
-  parts.push(fs.readFileSync(path.join(buildDir, p + '.html'), 'utf8'));
+for (const p of ['part1', 'part2', 'part3', 'part6', 'part7', 'part8']) {
+  parts.push(fs.readFileSync(path.join(buildDir, p + '.html'), 'utf8').replace(/\r\n/g, '\n'));
 }
 const html = parts.join('\n');
 const out = path.join(__dirname, '..', 'index.html'); // 输出到仓库根目录

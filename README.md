@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh.md)
 
-A fully **offline, single-file HTML** novel reader that runs purely in your browser. It stores novels, reading positions and settings in the browser's built-in database (IndexedDB), provides paginated reading, offline bilingual dictionaries (CN⇄EN), text explanation, native text-to-speech, and one-click **backup export / import** so you can migrate your whole library to another device.
+A fully **offline, single-file HTML** novel reader that runs purely in your browser. It stores novels, reading positions and settings in the browser's built-in database (IndexedDB), provides paginated reading, native text-to-speech, and one-click **backup export / import** so you can migrate your whole library to another device.
 
 No server, no network, no build step needed to use it — just open the file.
 
@@ -20,9 +20,8 @@ No server, no network, no build step needed to use it — just open the file.
 | 💾 Persistence | All data auto-saved to **IndexedDB** (refreshing never loses anything); automatic localStorage fallback for restricted browsers |
 | 🚚 Migration | **Export backup** → one `.json` (all books + chapters + positions + settings) → **Import backup** on another device (merge or overwrite) |
 | 📖 Reading | Measured pagination (`canvas`-based line breaking), page/chapter nav, TOC drawer, jump-by-percent, keyboard & swipe & tap-zone controls, themes (light/sepia/dark/green), font size / line-height / font family / page width settings |
-| 🔍 Selection | Select any text → popup bar: **Translate / Explain / Speak / Copy**; optional auto-translate on selection |
+| 🔍 Selection | Select any text → popup bar: **Speak / Copy** |
 | 🌐 Language | Built-in **中文 / English** UI switch (via the **⋯ More** panel in the reading toolbar); follows your browser language the first time, then persists your choice |
-| 📚 Offline dictionaries | Bundled into the HTML (5,000 EN→CN + 7,600 CN→EN + 670 Chinese definitions + 188 idioms + 318 character meanings): tabs per dictionary, custom entries you can add/remove |
 | 🔊 TTS | Browser-native speech synthesis; continuous page-to-page reading with paragraph highlighting, rate & voice selection, speak-selected-text |
 | ⚙️ Extensibility | Modular layered architecture, clear design patterns, Web Worker multithreading, documented data model (see below) |
 
@@ -52,32 +51,23 @@ No server, no network, no build step needed to use it — just open the file.
 2. Click **⇧ 导入备份 (Import Backup)** and pick the `.json`.
 3. Choose **Merge** (keep this device's existing books, only add what's missing) or **Overwrite** (recommended for a fresh device — clears local data and restores the backup completely).
 
-All books, chapters, reading positions, settings and custom dictionary entries are restored.
+All books, chapters, reading positions and settings are restored.
 
 ---
 
 ## 🔎 Reading
 
-- **Language**: the **⋯ More** panel in the reading toolbar has a **Language** entry that toggles the whole UI between **中文 and English** (titles, buttons, dialogs, dictionary panel, toasts…). On first launch the language follows your browser; afterwards your choice is saved in the settings and travels with the backup.
+- **Language**: the **⋯ More** panel in the reading toolbar has a **Language** entry that toggles the whole UI between **中文 and English** (titles, buttons, dialogs, toasts…). On first launch the language follows your browser; afterwards your choice is saved in the settings and travels with the backup.
 - **Navigation**: `←` / `→` or `PageUp` / `PageDown` turn pages; `Home` / `End` jump to chapter start/end; on touch devices swipe left/right; the optional **tap zones** on the page edges flip pages; the **☷** button opens the table of contents; the chapter `«` `»` buttons move chapter by chapter.
-- **Settings / More** (⚙ / ⋯): theme, font size, line height, font family (serif / kai / sans), page width, TTS rate, tap zones, paragraph indent, selection behavior; low-frequency actions (**Export backup, Import backup, Paste import, Help, Language…**) live in the **⋯ More** panel.
+- **Settings / More** (⚙ / ⋯): theme, font size, line height, font family (serif / kai / sans), page width, TTS rate, tap zones, paragraph indent; low-frequency actions (**Export backup, Import backup, Paste import, Help, Language…**) live in the **⋯ More** panel.
 - **Percent** shown at the toolbar right is the whole-book progress; reopening a book always resumes exactly where you left off.
 
-## 🈶 Selection → Translation
+## 🔍 Selecting Text
 
 Select any text in the reading area; a floating bar offers:
 
-- **翻译 (Translate)** — opens the dictionary panel and translates the selection (English→Chinese or Chinese→English, auto-detected; every matched word/phrase shows its gloss in the dictionary table).
 - **朗读 (Speak)** — reads the selection aloud.
 - **Copy** — copies to the clipboard.
-
-All of this is **100 % offline** — the dictionaries are embedded in the HTML itself.
-
-### Dictionary panel
-
-- Tabs: **英译中 · 中译英 · 中文释义 · 成语解释 · 汉字详解**.
-- Type any text in the input box (or use a selection) and press Enter.
-- The **custom entries** section at the bottom persists your own word→meaning pairs (e.g. made-up proper nouns in web novels). They take priority over the built-in dictionaries — a working example of the app's add/delete data operations.
 
 ## 🔊 Text-to-Speech
 
@@ -98,7 +88,6 @@ The single file is compiled from modular sources in [`src/`](src/) (see *Develop
 | Storage | `IndexedDBAdapter` / `LocalStorageAdapter` | abstract CRUD over books/chapters/positions/settings | **Strategy / Repository** |
 | Worker | `TextWorker` | chapter segmentation on a **Web Worker** thread (Blob), automatic main-thread fallback | Multithreading |
 | Data | `DataManager` | book/chapter/position/settings CRUD, import & dedupe logic | **Facade** over storage |
-| Dictionary | `DictionaryService` | multiple offline dictionaries, max-forward-matching segmentation, custom entries | **Strategy** |
 | Layout | `LineBreaker` + `ChapterPager` | measured line breaking and pagination (async, non-blocking) | Pure algorithms |
 | Reader | `Reader` | navigation, rendering, position save/restore, TTS loop, selection | Controller |
 | Backup | `BackupManager` | export / import JSON backup | Serialization |
@@ -114,7 +103,7 @@ The single file is compiled from modular sources in [`src/`](src/) (see *Develop
 | `books` | `id` (content-hash-based) | title, source, size, totalChars, chapterChars[], chapterTitles[], percent, timestamps |
 | `chapters` | `[bookId, index]` | title + paragraph array per chapter |
 | `positions` | `bookId` | chapterIndex, pageIndex, percent, charOffset (+ char-level offset for exact restore) |
-| `settings` | `key` | reader settings, TTS rate/voice, custom dictionary, lastBookId… |
+| `settings` | `key` | reader settings, TTS rate/voice, lastBookId… |
 
 Backup file shape: `{ app, appVersion, schema:1, exportedAt, counts, data: { books, chapters, positions, settings } }`.
 
@@ -129,10 +118,10 @@ The deliverable is the single file **`index.html`**. Its source lives as readabl
 node src/concat.js
 
 # syntax-check the extracted inline script
-node src/check.js          # (generated by concat)
+node --check src/check.js  # (generated by concat)
 
-# run the logic unit tests (794 checks: segmentation, encodings,
-# dictionaries, pagination math, CRUD, position round-trip, backup merge/overwrite)
+# run the logic unit tests (segmentation, encodings, pagination, CRUD,
+# position round-trip, backup merge/overwrite)
 node src/unit-test.js
 
 # static audit: every DOM id referenced by the script exists in the markup
@@ -146,7 +135,6 @@ node src/server.js
 
 ### Extending
 
-- **New dictionaries**: add `word|gloss` lines to `RAW_DICTS` (parts 4–5) or register a new dictionary in `DictionaryService.DICTS`.
 - **New data (tables/CRUD)**: add stores to both storage adapters, expose methods on `DataManager`, and emit/listen on `EventBus`.
 - **New UI features**: components communicate through `EventBus` events (`books:changed`, `reader:page`, `tts:state`, `settings:changed`, …) and the `App` facade wires them together.
 

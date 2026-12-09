@@ -88,8 +88,6 @@ class App {
       pageWidth: 84,
       hitZone: true,
       indent: true,
-      selAction: 'popup',
-      showPhonetic: true,   // 英译中词条是否显示「音标+词性」前缀（Aa 开关）
       ttsRate: 1,
       ttsVoice: '',
       awakeDur: 0,          // 屏幕常亮时长（分钟）：0=默认（跟随系统熄屏），5/30/60/120/300 分钟
@@ -157,6 +155,7 @@ class App {
   async init() {
     // ---- 存储层（IndexedDB 优先，localStorage 降级）----
     this.adapter = await App._pickAdapter();
+    await this.adapter.deleteSettings(RETIRED_SETTINGS).catch(e => console.warn('清理旧设置失败：', e));
     this.data = new DataManager(this.adapter, this.bus);
     this.data._worker = TextWorker.create();
 
@@ -177,26 +176,20 @@ class App {
     this._applySettings();
     this._applyToolbarPin(this.settings.toolbarPinned !== false, false);
 
-    // ---- 词典（离线策略注册表 + 自定义词条）----
-    const custom = await this.data.getSetting('customDict', []);
-    this.dict = new DictionaryService(this.bus);
-    await this.dict.init(custom);
     this.backup = new BackupManager(this.data);
 
     // ---- 阅读器 ----
     this.reader = new Reader(this.bus);
     this.reader.data = this.data;
     this.reader.settings = this.settings;
-    this.reader.onSelectionAction = (text, type, auto) => this._handleSelection(text, type, auto);
+    this.reader.onSelectionAction = (text, type) => this._handleSelection(text, type);
     this.reader.applySettings(this.settings);
 
     // ---- 事件与 UI ----
     this._wireBus();
-    this._buildDictPanel();
     this._migrateLegacyFont();
     this._buildFontPicker();
     this._bindUI();
-    this._syncPhoneticUI();
     this._renderKeyBindings();
     this._syncStatusHint();
     await this.refreshBooks();
@@ -282,7 +275,6 @@ class App {
     if (pt && document.activeElement !== pt) pt.value = this.settings.pageTitle || '';
     $('#set-hitzone').checked = !!this.settings.hitZone;
     $('#set-indent').checked = !!this.settings.indent;
-    $('#set-selaction').value = this.settings.selAction;
   }
 
   /* ---------- 阅读字体选择器 ---------- */
@@ -582,11 +574,8 @@ class App {
   }
 
   /* ---------- 划词操作 ---------- */
-  _handleSelection(text, type, auto) {
+  _handleSelection(text, type) {
     switch (type) {
-      case 'translate':
-        this._openDictPanel(text, 'translate', auto);
-        break;
       case 'speak':
         this._speakSelection(text);
         break;
@@ -625,30 +614,6 @@ class App {
     toast(I18N.t('speakingSel'));
   }
 
-  /* ---------- 词典面板 ---------- */
-  _renderDictTabs() {
-    const tabs = $('#dict-tabs');
-    tabs.innerHTML = '';
-    for (const d of DictionaryService.DICTS) {
-      const b = document.createElement('button');
-      b.className = 'tab'; b.dataset.dict = d.id;
-      b.textContent = I18N.t('d_' + d.id);
-      b.title = I18N.t('d_hint_' + d.id);
-      b.onclick = () => { this._dictActive = d.id; this._dictMode = ''; this._renderDict(); };
-      tabs.appendChild(b);
-    }
-    if (!this._dictActive) this._dictActive = 'en2cn';
-    $$('#dict-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.dict === this._dictActive));
-  }
-  _buildDictPanel() {
-    this._dictActive = this._dictActive || 'en2cn';
-    this._dictQuery = '';
-    this._renderDictTabs();
-    $('#dict-close').onclick = () => $('#dict-panel').classList.remove('open');
-    $('#dict-go').onclick = () => this._runDictQuery($('#dict-input').value);
-    $('#dict-input').addEventListener('keydown', e => { if (e.key === 'Enter') this._runDictQuery(e.target.value); });
-  }
-
   /** 界面语言切换（中 / EN） */
   async _switchLang() {
     const next = I18N.lang === 'zh' ? 'en' : 'zh';
@@ -662,8 +627,6 @@ class App {
     this._syncStatusHint();            // 状态栏快捷键提示
     this._buildFontPicker();           // 字体分组名 / 自定义项文案
     this._renderBookList();            // 书库空状态 / 元信息文案
-    this._renderDictTabs();            // 词典标签
-    this._renderDict();                // 当前查询结果文案
     this._fillVoiceSelect(this._voices || []); // 默认发音人
     this._fillAwakeSelect();            // 常亮时长（选项文案随语言重填）
     $('#st-book').textContent = this.reader.book ? this.reader.book.title : I18N.t('noBook');
@@ -671,29 +634,9 @@ class App {
     if ($('#dlg-chapters').style.display !== 'none') this._openToc();
   }
 
-  _openDictPanel(text, mode, auto) {
-    this._dictMode = mode;
-    this._dictQuery = text;
-    $('#dict-input').value = text;
-    $('#dict-panel').classList.add('open');
-    const mo = $('#more-overlay'); if (mo) mo.classList.remove('show');
-    // 清掉正文残留选区，避免随后触摸再次弹出划词工具栏
-    try { const s = window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* noop */ }
-    this._renderDict();
-  }
-
-  _runDictQuery(text) {
-    text = (text || '').trim();
-    if (!text) { toast(I18N.t('dictNeedQuery')); return; }
-    this._dictMode = '';   // 手动查询：回到「查词/翻译」视图
-    this._dictQuery = text;
-    this._renderDict();
-  }
-
   /** 「更多功能」面板的低频动作（对应按钮 data-action） */
   _moreAction(action) {
     if (action === 'help') { $('#dlg-help').style.display = 'flex'; }
-    else if (action === 'phonetic') { this._togglePhonetic(); }
     else if (action === 'export') { this.exportBackup(); }
     else if (action === 'import-backup') { $('#backup-input').click(); }
     else if (action === 'paste') { $('#dlg-paste').style.display = 'flex'; }
@@ -701,167 +644,6 @@ class App {
     else if (action === 'lang') { this._switchLang(); }
   }
 
-  /** 音标+词性过滤：隐藏时去掉 en2cn 词条开头的 /音标/词性. 前缀 */
-  _fmtGloss(gloss) {
-    if (this.settings.showPhonetic) return gloss;
-    return String(gloss || '').replace(/^\/[^/]*\/\s*[a-z]{1,6}\.\s*/i, '');
-  }
-
-  _togglePhonetic() {
-    this.settings.showPhonetic = !this.settings.showPhonetic;
-    this.data.setSetting('showPhonetic', this.settings.showPhonetic).catch(() => {});
-    this._syncPhoneticUI();
-    // 词典面板即时刷新（前缀过滤）
-    this._renderDict();
-    // 正文同样生效：重排重渲染当前章/页，过滤 "/音标/ 词性. " 前缀
-    if (this.reader) this.reader.applySettings(this.settings);
-    // 即时可见反馈，避免「点了没反应」的观感
-    toast(this.settings.showPhonetic ? I18N.t('phOn') : I18N.t('phOff'));
-  }
-
-  _syncPhoneticUI() {
-    const b = $('#btn-phonetic');
-    if (b) b.classList.toggle('off', !this.settings.showPhonetic);
-  }
-
-  /** 按当前标签渲染词典结果 */
-  _renderDict() {
-    const q = (this._dictQuery || '').trim();
-    const out = $('#dict-result');
-    if (!q) {
-      out.innerHTML = `<div class="dict-empty">${I18N.t('dictEmptyHtml')}</div>`;
-      return;
-    }
-    $$('#dict-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.dict === this._dictActive));
-    const lang = DictionaryService.detectLang(q);
-    const trans = this.dict.translate(q);
-    const explain = this.dict.explain(q);
-
-    let html = '';
-    // 来源文本
-    html += `<div class="dict-src-text"><q>${escapeHtml(q.length > 120 ? q.slice(0, 120) + '…' : q)}</q></div>`;
-
-    // 划词「翻译」按语言方向自动选择词典（中→英 / 英→中）；手动查词按当前标签
-    const dictId = this._dictMode === 'translate' ? (trans.lang === 'cn' ? 'cn2en' : 'en2cn') : this._dictActive;
-    // 查词视图：按方向/标签给出词典对照表
-    if (dictId === 'en2cn') {
-        if (trans.lang !== 'en') {
-          html += `<div class="dict-empty">${I18N.t('dictEnEmpty')}</div>`;
-        } else {
-          html += `<div class="dict-title">${I18N.t('dictEnTitle', { hit: trans.segments.filter(s => s.gloss).length, total: trans.segments.length })}</div>`;
-          html += trans.segments.filter(s => s.gloss).map(s =>
-            `<div class="dict-entry"><span class="w">${escapeHtml(s.txt)}</span><span class="d">${escapeHtml(this._fmtGloss(s.gloss))}</span><span class="dict-tag">en2cn</span></div>`).join('');
-          if (trans.unknown.length) html += `<div class="dict-title">${I18N.t('dictUnknown')}</div><p class="muted-text">${escapeHtml(trans.unknown.slice(0, 20).join(' / '))}</p>`;
-        }
-      } else if (dictId === 'cn2en') {
-        if (trans.lang !== 'cn') {
-          html += `<div class="dict-empty">${I18N.t('dictCnEmpty')}</div>`;
-        } else {
-          html += `<div class="dict-title">${I18N.t('dictCnTitle', { hit: trans.segments.filter(s => s.gloss).length, total: trans.segments.length })}</div>`;
-          html += trans.segments.filter(s => s.gloss && s.dict === 'cn2en').map(s =>
-            `<div class="dict-entry"><span class="w">${escapeHtml(s.txt)}</span><span class="d">${escapeHtml(s.gloss)}</span><span class="dict-tag">cn2en</span></div>`).join('');
-        }
-      } else if (dictId === 'zh') {
-        if (lang !== 'cn') {
-          html += `<div class="dict-empty">${I18N.t('dictZhEmpty')}</div>`;
-        } else {
-          // 用「中文释义」词典对查询做最长匹配，列出中文解释
-          const items = [];
-          const seen = new Set();
-          for (let i = 0; i < q.length && items.length < 60; i++) {
-            for (let L = Math.min(4, q.length - i); L >= 1; L--) {
-              const w = q.slice(i, i + L);
-              if (this.dict.maps.zh.has(w)) {
-                if (!seen.has(w)) { seen.add(w); items.push({ w, g: this.dict.maps.zh.get(w) }); }
-                break;
-              }
-            }
-          }
-          html += `<div class="dict-title">${I18N.t('dictZhTitle', { hit: items.length })}</div>`;
-          if (!items.length) html += `<div class="dict-empty">${I18N.t('dictZhNone')}</div>`;
-          else html += items.map(it =>
-            `<div class="dict-entry"><span class="w">${escapeHtml(it.w)}</span><span class="d">${escapeHtml(it.g)}</span><span class="dict-tag">${I18N.t('tagZh')}</span></div>`).join('');
-        }
-      } else if (dictId === 'idioms') {
-        const items = [];
-        if (explain && explain.idiom) items.push(explain.idiom);
-        if (q.length > 0) {
-          // 在全文中扫描所有成语
-          for (let i = 0; i < q.length; i++) {
-            for (let L = 4; L >= 3; L--) {
-              const w = q.slice(i, i + L);
-              if (this.dict.maps.idioms.has(w)) items.push({ word: w, gloss: this.dict.maps.idioms.get(w) });
-              if (items.length > 40) break;
-            }
-          }
-        }
-        // 去重
-        const seen = new Set(); const uniq = items.filter(it => { if (seen.has(it.word)) return false; seen.add(it.word); return true; });
-        if (!uniq.length) html += `<div class="dict-empty">${I18N.t('dictNoIdiom')}</div>`;
-        else {
-          html += `<div class="dict-title">${I18N.t('dictIdiomTitle', { n: uniq.length })}</div>`;
-          html += uniq.map(it =>
-            `<div class="dict-entry"><span class="w">${escapeHtml(it.word)}</span><span class="d">${escapeHtml(it.gloss)}</span><span class="dict-tag">${I18N.t('tagIdiom')}</span></div>`).join('');
-        }
-      } else if (dictId === 'chars') {
-        if (lang !== 'cn') {
-          html += `<div class="dict-empty">${I18N.t('charsCnOnly')}</div>`;
-        } else {
-          const uniq = [...new Set(q.replace(/\s+/g, '').split(''))];
-          const withGloss = uniq.filter(c => this.dict.maps.chars.has(c));
-          const without = uniq.filter(c => !this.dict.maps.chars.has(c));
-          html += `<div class="dict-title">${I18N.t('charsTitle', { hit: withGloss.length, total: uniq.length })}</div>`;
-          html += withGloss.map(c =>
-            `<div class="dict-entry"><span class="w">${escapeHtml(c)}</span><span class="d">${escapeHtml(this.dict.maps.chars.get(c))}</span><span class="dict-tag">${I18N.t('tagChar')}</span></div>`).join('');
-          if (without.length) html += `<div class="dict-title">${I18N.t('charsMissing')}</div><p class="muted-text">${escapeHtml(without.slice(0, 30).join(' '))}</p>`;
-        }
-      }
-    html += this._renderCustomDict();
-    out.innerHTML = html;
-  }
-
-  /** 自定义词条（写入 / 删除数据的功能演示） */
-  _renderCustomDict() {
-    const entries = this.dict.custom;
-    let html = `<div class="dict-title">${I18N.t('customTitleHtml')}</div>`;
-    html += `<div class="custom-entry">
-      <input id="cd-word" placeholder="${I18N.t('cdWordPh')}" autocomplete="off">
-      <input id="cd-gloss" placeholder="${I18N.t('cdGlossPh')}" autocomplete="off">
-      <button id="cd-add" class="btn ghost" style="padding:6px 10px">${I18N.t('cdAdd')}</button>
-    </div>`;
-    if (entries.length) {
-      html += entries.slice().reverse().map(e =>
-        `<div class="custom-entry"><span class="w" style="min-width:80px">${escapeHtml(e.word)}</span><span class="d" style="flex:1">${escapeHtml(e.gloss)}</span><button data-del="${escapeHtml(e.word)}" style="color:var(--danger);font-size:13px;padding:4px 8px">${I18N.t('cdDel')}</button></div>`).join('');
-    } else {
-      html += `<p class="muted-text" style="font-size:12px">${I18N.t('cdEmpty')}</p>`;
-    }
-    // 事件在渲染后绑定
-    setTimeout(() => this._bindCustomDictUI(), 0);
-    return html;
-  }
-  _bindCustomDictUI() {
-    const add = $('#cd-add');
-    if (!add) return;
-    add.onclick = async () => {
-      const w = $('#cd-word').value.trim();
-      const g = $('#cd-gloss').value.trim();
-      if (!w || !g) { toast(I18N.t('cdFill')); return; }
-      await this.dict.addCustomEntry(w, g);
-      await this.data.setSetting('customDict', this.dict.custom);
-      $('#cd-word').value = ''; $('#cd-gloss').value = '';
-      this._renderDict();
-      toast(I18N.t('cdAdded'));
-    };
-    $$('[data-del]').forEach(b => {
-      b.onclick = async () => {
-        await this.dict.removeCustomEntry(b.dataset.del);
-        await this.data.setSetting('customDict', this.dict.custom);
-        this._renderDict();
-      };
-    });
-  }
-
-  /* ---------- 备份 ---------- */
   async exportBackup() {
     try {
       const { name, counts } = await this.backup.export();
@@ -1042,8 +824,6 @@ class App {
   _bindUI() {
     // 书库图标 = 原 ☰ 的开关书库功能；菜单按钮已移除
     $('#tb-logo').onclick = () => $('#sidebar').classList.toggle('open');
-    // 音标+词性显示开关（Aa）：隐藏时过滤 en2cn 词条中的 /音标/词性. 前缀
-    $('#btn-phonetic').onclick = () => this._togglePhonetic();
     $('#btn-import').onclick = () => $('#file-input').click();
     // 粘贴导入 / 帮助弹窗：打开入口已移到「更多功能」面板（data-action），此处仅绑定关闭与点遮罩关闭
     bindModal($('#dlg-paste'));
@@ -1101,7 +881,6 @@ class App {
       this.setSetting('fontFamily', name);
     }, 350);
     bindSelect('#set-pagewidth', 'pageWidth');
-    bindSelect('#set-selaction', 'selAction');
     $('#set-hitzone').onchange = e => this.setSetting('hitZone', e.target.checked);
     $('#set-indent').onchange = e => this.setSetting('indent', e.target.checked);
 
@@ -1217,7 +996,7 @@ class App {
       $('#more-overlay').classList.add('show');
     };
     $('#more-close').onclick = () => $('#more-overlay').classList.remove('show');
-    // 遮罩点击关闭统一在下方 document 级 pointerdown 处理（与侧栏/词典面板同路径，并抑制点击翻页）
+    // 遮罩点击关闭统一在下方 document 级 pointerdown 处理（与侧栏同路径，并抑制点击翻页）
     // 阅读类按钮：转发到工具栏/阅读器对应控件
     $('#more-overlay').querySelectorAll('[data-for]').forEach(b => {
       b.onclick = (ev) => {
@@ -1271,16 +1050,12 @@ class App {
       }
     });
 
-    // ---------- 点击面板以外任意位置自动关闭（侧栏 / 词典面板 / 更多浮层） ----------
+    // ---------- 点击面板以外任意位置自动关闭（侧栏 / 更多浮层） ----------
     document.addEventListener('pointerdown', e => {
       let closedAny = false;
       const sb = $('#sidebar');
       if (sb.classList.contains('open') && !sb.contains(e.target) && !e.target.closest('.tb-logo')) {
         sb.classList.remove('open'); closedAny = true;
-      }
-      const dp = $('#dict-panel');
-      if (dp.classList.contains('open') && !dp.contains(e.target) && !$('#sel-popup').contains(e.target)) {
-        dp.classList.remove('open'); closedAny = true;
       }
       const mo = $('#more-overlay');
       // 点在弹窗面板以外的页面区域（含遮罩自身）→ 关闭，且不触发上一页/下一页

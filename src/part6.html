@@ -38,7 +38,7 @@ class TTSManager {
     const u = new SpeechSynthesisUtterance(item.text);
     u.rate = this.rate;
     u.voice = this.voice || null;
-    u.lang = u.voice ? u.voice.lang : (this._langFor(item.text) === 'cn' ? 'zh-CN' : 'en-US');
+    u.lang = u.voice ? u.voice.lang : this._langFor(item.text);
     const done = () => { this.cur = null; item.onend && item.onend(); this._pump(); };
     u.onstart = () => item.onstart && item.onstart();
     u.onend = done;
@@ -47,7 +47,16 @@ class TTSManager {
     // 部分浏览器长句 15 秒会被掐断: 入队前已按句切分, 这里再防抖一下
     try { speechSynthesis.speak(u); } catch (e) { done(); }
   }
-  _langFor(text) { return DictionaryService.detectLang(text); }
+  _langFor(text) {
+    if (!text) return 'zh-CN';
+    let cjk = 0, total = 0;
+    for (const ch of text) {
+      if (/\s/.test(ch)) continue;
+      total++;
+      if (/[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch)) cjk++;
+    }
+    return total > 0 && cjk / total >= 0.35 ? 'zh-CN' : 'en-US';
+  }
   stop() {
     if (!this.supported) return;
     this.queue = [];
@@ -679,12 +688,7 @@ class Reader {
         frag.appendChild(box);
         continue;
       }
-      // 隐藏音标/词性时：正文中形如 "/音标/ 词性. " 的前缀一并过滤（仅影响显示；
-      // 原文与划词定位(TTS、dataset)不变，词典联动取过滤后的干净词）
-      const raw = chapter.paras[ln.p].slice(ln.s, ln.e);
-      const text = (this.settings && this.settings.showPhonetic === false)
-        ? raw.replace(/\/[^/]*\/\s*[a-z]{1,6}\.\s+/gi, '')
-        : raw;
+      const text = chapter.paras[ln.p].slice(ln.s, ln.e);
       if (!cur || cur.p !== ln.p) {
         cur = { p: ln.p };
         const el = document.createElement('p');
@@ -826,7 +830,7 @@ class Reader {
   }
 
   /* ---------- 划词 ---------- */
-  /** 由 App 注入: (text, type /* 'translate'|'speak'|'copy' *\/) => void */
+  /** 由 App 注入，接收选中的文字和操作类型（speak 或 copy） */
   onSelectionAction = null;
 
   /* ---------- TTS 朗读 ---------- */
@@ -866,11 +870,7 @@ class Reader {
     for (const ln of page.lines) {
       if (ln.img) continue;   // 图片不朗读
       const last = groups[groups.length - 1];
-      // 朗读内容与正文显示一致：隐藏音标/词性时同样过滤 "/音标/ 词性. " 前缀
-      const raw = chapter.paras[ln.p].slice(ln.s, ln.e);
-      const text = (this.settings && this.settings.showPhonetic === false)
-        ? raw.replace(/\/[^/]*\/\s*[a-z]{1,6}\.\s+/gi, '')
-        : raw;
+      const text = chapter.paras[ln.p].slice(ln.s, ln.e);
       if (last && last.p === ln.p) last.text += text;
       else groups.push({ p: ln.p, text });
     }
@@ -975,7 +975,7 @@ class Reader {
       }
     }, { passive: true });
 
-    // 划词弹层（移动端：抑制系统菜单，自绘 翻译 / 朗读 / 复制 工具栏）
+    // 划词弹层（移动端：抑制系统菜单，自绘朗读 / 复制工具栏）
     this._popupAt = 0;
     this.el.content.addEventListener('mouseup', e => this._maybeShowSelection(e));
     this.el.content.addEventListener('touchend', e => setTimeout(() => this._maybeShowSelection(e), 120), { passive: true });
@@ -1020,11 +1020,6 @@ class Reader {
     const anchor = sel.anchorNode;
     if (text.length === 0 || text.length > 500) return this._hideSelection();
     if (anchor && this.el.content.contains(anchor)) {
-      const action = (this.settings && this.settings.selAction) || 'popup';
-      if (action === 'auto') {
-        if (this.onSelectionAction) this.onSelectionAction(text, 'translate', true);
-        return;
-      }
       const popup = $('#sel-popup');
       popup.innerHTML = '';
       const mk = (label, type) => {
@@ -1033,7 +1028,6 @@ class Reader {
         b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); this._hideSelection(); if (this.onSelectionAction) this.onSelectionAction(text, type); };
         popup.appendChild(b);
       };
-      mk(I18N.t('selTranslate'), 'translate');
       mk(I18N.t('selSpeak'), 'speak');
       const sep = document.createElement('span'); sep.className = 'sp-sep'; popup.appendChild(sep);
       mk(I18N.t('selCopy'), 'copy');

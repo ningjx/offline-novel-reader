@@ -14,8 +14,8 @@ let missing = [];
 const refs = new Set();
 for (const mm2 of js.matchAll(/\$\('#([A-Za-z0-9_-]+)'\)/g)) refs.add(mm2[1]);
 for (const mm2 of js.matchAll(/\$\$\('#([A-Za-z0-9_-]+)'\)/g)) refs.add(mm2[1]);
-// dynamic creation reference check (created in JS): cd-word, cd-gloss, cd-add, cf-extra handled
-const createdInJs = new Set(['cd-word', 'cd-gloss', 'cd-add', 'cf-extra']);
+// cf-extra is created dynamically when needed.
+const createdInJs = new Set(['cf-extra']);
 for (const id of refs) {
   if (!ids.has(id) && !createdInJs.has(id)) missing.push(id);
 }

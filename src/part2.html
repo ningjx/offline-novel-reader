@@ -22,7 +22,7 @@
         <p data-i18n-html="welcomeHtml"><b>欢迎使用离线小说阅读器</b></p>
         <p data-i18n-html="emptyHintHtml">点击「<b>导入小说</b>」选择 <b>.txt / .md</b> 文件开始阅读（自动识别 UTF-8 / GBK 编码）。</p>
         <p data-i18n-html="emptyMigrateHtml">换设备时：旧设备点「<b>导出备份</b>」，新设备打开本页后点「<b>导入备份</b>」即可恢复全部书籍与阅读位置。</p>
-        <p class="muted-text" style="font-size:12px" data-i18n-html="emptyOfflineHtml">完全离线运行：书籍、进度、词典全部保存在浏览器本地（IndexedDB）。</p>
+        <p class="muted-text" style="font-size:12px" data-i18n-html="emptyOfflineHtml">完全离线运行：书籍、进度和设置全部保存在浏览器本地（IndexedDB）。</p>
       </div>
     </div>
 
@@ -107,7 +107,6 @@
         <span class="rt-page-label" id="rt-page">1 / 1</span>
         <button class="btn icon" id="btn-page-next" data-i18n-title="pageNextTitle">›</button>
         <span class="rt-percent" id="rt-percent" data-i18n-title="percentTitle">0%</span>
-        <button class="btn ghost icon rt-ph" id="btn-phonetic" data-i18n-title="phTitle">Aa</button>
         <button class="btn ghost icon on" id="btn-pin" aria-pressed="true">📌</button>
         <button class="btn ghost icon" id="btn-more" data-i18n-title="moreTitle">⋯</button>
         <button class="btn ghost icon" id="btn-settings" data-i18n-title="settingsTitle">⚙</button>
@@ -124,23 +123,9 @@
     <span id="st-chapter"></span>
     <span id="st-tts"></span>
     <span style="flex:1"></span>
-    <span id="st-hint">划选正文 → 翻译 / 朗读 · 键盘 ← / → 翻页</span>
+    <span id="st-hint">划选正文 → 朗读 / 复制 · 键盘 ← / → 翻页</span>
   </footer>
 </div>
-
-<!-- ===== 词典 / 翻译面板 ===== -->
-<aside id="dict-panel">
-  <div class="dict-head">
-    <span class="dh-title" data-i18n="dictTitle">📚 词典 · 翻译</span>
-    <button class="btn ghost icon" id="dict-close">✕</button>
-  </div>
-  <div class="dict-query">
-    <input id="dict-input" data-i18n-ph="dictInputPh" placeholder="输入或划选文字，回车查询…" autocomplete="off">
-    <button class="btn primary" id="dict-go" data-i18n="dictGo">查询</button>
-  </div>
-  <div id="dict-tabs"></div>
-  <div id="dict-result"></div>
-</aside>
 
 <!-- ===== 划词弹出工具栏 ===== -->
 <div id="sel-popup"></div>
@@ -151,8 +136,6 @@
     <div class="more-head"><span data-i18n="moreTitle">更多功能</span><button class="btn ghost icon" id="more-close" data-close>✕</button></div>
     <div class="more-grid">
       <button data-for="#btn-settings"><span class="mi">⚙</span><span data-i18n="settingsTitle">阅读设置</span></button>
-      <button data-action="phonetic"><span class="mi mi-aa">Aa</span><span data-i18n="phMore">隐藏/显示
-音标与词性</span></button>
       <button data-action="paste"><span class="mi">📋</span><span data-i18n="pasteTitle">粘贴文本导入</span></button>
       <button data-action="import-backup"><span class="mi">📥</span><span data-i18n="btnImpBack">导入备份</span></button>
       <button data-action="export"><span class="mi">📤</span><span data-i18n="btnExport">导出备份</span></button>
@@ -209,9 +192,7 @@
       <div id="key-bindings" class="key-bindings"></div>
       <div class="form-check"><input type="checkbox" id="set-hitzone"><label data-i18n="setHitZone">点击页面左右两侧边翻页</label></div>
       <div class="form-check"><input type="checkbox" id="set-indent"><label data-i18n="setIndent">段落首行缩进两字符</label></div>
-      <div class="form-row"><label data-i18n="setSelAction">划词操作</label>
-        <select id="set-selaction"><option value="popup" data-i18n="setSelPopup">弹出工具栏（翻译 / 朗读）</option><option value="auto" data-i18n="setSelAuto">划词后自动打开词典翻译</option></select></div>
-      <p class="muted-text" style="font-size:12px;line-height:1.8" data-i18n="setNote">设置与阅读进度会自动保存到浏览器数据库；「导出备份」会包含全部书籍内容、进度与自定义词条。</p>
+      <p class="muted-text" style="font-size:12px;line-height:1.8" data-i18n="setNote">设置与阅读进度会自动保存到浏览器数据库；「导出备份」会包含全部书籍内容、进度和设置。</p>
     </div>
     <div class="modal-foot"><button class="btn primary" data-close data-i18n="doneBtn">完成</button></div>
   </div>
@@ -259,7 +240,6 @@
      storage         StorageAdapter 接口 + IndexedDB / localStorage 两套实现（存储层）
      worker          Web Worker 线程池（多线程章节切分）
      data            DataManager（数据仓库: 书籍/章节/进度 CRUD）
-     dict            词典服务（策略模式: 多词典可切换）
      tts             语音朗读服务（浏览器原生 SpeechSynthesis）
      reader          LineBreaker + Pager 分页排版引擎 + Reader 阅读控制器
      backup          备份导出 / 导入（迁移）
@@ -380,8 +360,6 @@ const I18N_LANGS = {
     // 顶栏
     btnImport: '⬆ 导入小说',
     btnImportBook: '⬆ 导入书籍',
-    phOn: '已显示音标与词性',
-    phOff: '已隐藏音标与词性',
     btnExport: '导出备份',
     btnImpBack: '导入备份',
     impTitle: '导入 .txt / .md 小说文件（可多选）',
@@ -391,7 +369,6 @@ const I18N_LANGS = {
     settingsTitle: '阅读设置',
     helpTitle: '帮助',
     langSwitch: '切换界面语言（中 / EN）',
-    phMore: '隐藏/显示\n音标与词性',
     langMore: '切换界面语言\n（中 / EN）',
     moreTitle: '更多功能',
     // 侧栏
@@ -407,7 +384,7 @@ const I18N_LANGS = {
     welcomeHtml: '<b>欢迎使用离线小说阅读器</b>',
     emptyHintHtml: '点击「<b>导入小说</b>」选择 <b>.txt / .md</b> 文件开始阅读（自动识别 UTF-8 / GBK 编码）。',
     emptyMigrateHtml: '换设备时：旧设备点「<b>导出备份</b>」，新设备打开本页后点「<b>导入备份</b>」即可恢复全部书籍与阅读位置。',
-    emptyOfflineHtml: '完全离线运行：书籍、进度、词典全部保存在浏览器本地（IndexedDB）。',
+    emptyOfflineHtml: '完全离线运行：书籍、进度和设置全部保存在浏览器本地（IndexedDB）。',
     // 阅读工具栏
     tocTitle: '目录',
     chapPrevTitle: '上一章',
@@ -418,43 +395,14 @@ const I18N_LANGS = {
     pagePrevTitle: '上一页 (←)',
     pageNextTitle: '下一页 (→)',
     percentTitle: '全书进度',
-    phTitle: '隐藏/显示音标与词性',
     noBook: '未打开书籍',
-    stHint: '划选正文 → 翻译 / 朗读 · 键盘 {prev} / {next} 翻页',
+    stHint: '划选正文 → 朗读 / 复制 · 键盘 {prev} / {next} 翻页',
     stReading: '🔊 朗读中…',
     lastPage: '已是最后一页',
     firstPage: '已是第一页',
     lastChapter: '已是最后一章',
     firstChapter: '已是第一章',
-    // 词典面板
-    dictTitle: '📚 词典 · 翻译',
-    dictInputPh: '输入或划选文字，回车查询…',
-    dictGo: '查询',
-    dictNeedQuery: '请输入要查询的文字',
-    dictEmptyHtml: '在正文中划选文字，或在上方输入查询。<br>词典数据完全离线打包在本页面中。',
-    d_en2cn: '英译中', d_hint_en2cn: '英语单词/短语 → 中文释义',
-    d_cn2en: '中译英', d_hint_cn2en: '中文常用词 → 英语释义',
-    d_zh: '中文释义', d_hint_zh: '常用中文词汇 → 中文释义',
-    d_idioms: '成语', d_hint_idioms: '四字成语 / 惯用语释义',
-    d_chars: '汉字', d_hint_chars: '常见汉字 → 简明释义',
-    tagZh: '中文释义',
-    dictZhEmpty: '中文释义仅适用于中文文本',
-    dictZhNone: '暂未收录这些词的中文释义',
-    dictZhTitle: '中文释义 · {hit} 个词',
-    dictEnEmpty: '当前查询不是英文，请在「中译英」中查看。',
-    dictEnTitle: '英 → 中（词典命中 {hit}/{total} 词）',
-    dictUnknown: '未收录词',
-    dictCnEmpty: '当前查询不是中文，请在「英译中」中查看。',
-    dictCnTitle: '中 → 英（分词命中 {hit}/{total} 词）',
-    dictNoIdiom: '未找到成语/惯用语。',
-    dictIdiomTitle: '成语 / 惯用语（命中 {n} 条）',
-    tagIdiom: '成语',
-    charsCnOnly: '汉字详解仅支持中文。',
-    charsTitle: '逐字详解（{hit}/{total} 字已收录）',
-    tagChar: '汉字',
-    charsMissing: '未收录字',
     // 划词
-    selTranslate: '翻译',
     selSpeak: '朗读',
     selCopy: '复制',
     copied: '已复制',
@@ -499,10 +447,7 @@ const I18N_LANGS = {
     pinOffToast: '顶栏已取消固定：鼠标移到页面顶部才显示',
     setHitZone: '点击页面左右两侧边翻页',
     setIndent: '段落首行缩进两字符',
-    setSelAction: '划词操作',
-    setSelPopup: '弹出工具栏（翻译 / 朗读）',
-    setSelAuto: '划词后自动打开词典翻译',
-    setNote: '设置与阅读进度会自动保存到浏览器数据库；「导出备份」会包含全部书籍内容、进度与自定义词条。',
+    setNote: '设置与阅读进度会自动保存到浏览器数据库；「导出备份」会包含全部书籍内容、进度和设置。',
     doneBtn: '完成',
     theme_light: '浅色', theme_sepia: '羊皮纸', theme_dark: '深色', theme_green: '护眼绿',
     font_serif: '宋体系 (衬线)', font_kai: '楷体系', font_sans: '黑体系 (无衬线)',
@@ -518,8 +463,8 @@ const I18N_LANGS = {
       '<p>书籍与阅读位置保存在浏览器 IndexedDB 中，自动持久化，刷新不丢失。</p>' +
       '<h4>换设备迁移</h4>' +
       '<p>旧设备：<b>导出备份</b> → 得到 backup.json；新设备：打开本页面 → <b>导入备份</b> → 全部书籍 + 进度恢复。</p>' +
-      '<h4>划词 · 翻译</h4>' +
-      '<p>在正文中划选文字，弹出工具栏：<b>翻译</b>（英↔中，右侧词典面板）、<b>朗读</b>（朗读选中片段）。全部离线完成。</p>' +
+      '<h4>划选正文</h4>' +
+      '<p>在正文中划选文字后，可以<b>朗读</b>或<b>复制</b>选中的文字。</p>' +
       '<h4>朗读</h4>' +
       '<p>使用浏览器原生语音合成；点击 ▶ 从当前页连续朗读，朗读到页尾自动翻页；可调节语速与发音人。</p>' +
       '<h4>快捷键与手势</h4>' +
@@ -527,7 +472,7 @@ const I18N_LANGS = {
       '<div class="key-row"><span><kbd>Home</kbd> / <kbd>End</kbd></span><span>章首 / 章末</span></div>' +
       '<div class="key-row"><span>移动端：左右滑动</span><span>翻页</span></div>' +
       '<div class="key-row"><span>「☰」按钮</span><span>打开 / 收起书库</span></div>' +
-      '<div class="key-row"><span>长按 / 划选文字</span><span>翻译、朗读</span></div>' +
+      '<div class="key-row"><span>长按 / 划选文字</span><span>朗读、复制</span></div>' +
       '<div class="key-row"><span><kbd>📌</kbd></span><span>固定 / 自动隐藏顶栏</span></div>' +
       '<p class="muted-text">快捷键与标签页标题可在「阅读设置」中自定义。</p>' +
       '<h4>性能说明</h4>' +
@@ -565,13 +510,6 @@ const I18N_LANGS = {
     progOrganize: '整理章节…',
     progWrite: '正在写入数据库…',
     workerErr: 'Worker 异常: {msg}',
-    // 自定义词条
-    customTitleHtml: '自定义词条 <span class="muted-text" style="font-weight:400">（查询时优先命中）</span>',
-    cdWordPh: '词 / 短语', cdGlossPh: '释义',
-    cdAdd: '添加', cdDel: '删除',
-    cdEmpty: '还没有自定义词条，例如给网络小说里的专有名词加注释。',
-    cdFill: '请填写词条与释义',
-    cdAdded: '已添加词条',
     // 备份
     progCollect: '正在收集数据…',
     progReadDb: '读取数据库',
@@ -614,8 +552,6 @@ const I18N_LANGS = {
     ok: 'OK',
     btnImport: '⬆ Import',
     btnImportBook: '⬆ Import books',
-    phOn: 'Phonetic & POS shown',
-    phOff: 'Phonetic & POS hidden',
     btnExport: 'Export backup',
     btnImpBack: 'Import backup',
     impTitle: 'Import .txt / .md novel files (multi-select)',
@@ -625,7 +561,6 @@ const I18N_LANGS = {
     settingsTitle: 'Reader settings',
     helpTitle: 'Help',
     langSwitch: 'Switch UI language (English / 中文)',
-    phMore: 'Show/hide\nphonetic & POS',
     langMore: 'Switch UI language\n(English / 中文)',
     moreTitle: 'More',
     searchPh: 'Search title / author…',
@@ -639,7 +574,7 @@ const I18N_LANGS = {
     welcomeHtml: '<b>Welcome to the Offline Novel Reader</b>',
     emptyHintHtml: 'Click <b>Import</b> and choose <b>.txt / .md</b> files to start reading (UTF-8 / GBK auto-detected).',
     emptyMigrateHtml: 'Moving devices: click <b>Export backup</b> on the old device, then open this page on the new one and click <b>Import backup</b> to restore everything.',
-    emptyOfflineHtml: 'Fully offline: books, progress and dictionaries all live in your browser (IndexedDB).',
+    emptyOfflineHtml: 'Fully offline: books, progress and settings all live in your browser (IndexedDB).',
     tocTitle: 'Table of contents',
     chapPrevTitle: 'Previous chapter',
     chapNextTitle: 'Next chapter',
@@ -649,41 +584,13 @@ const I18N_LANGS = {
     pagePrevTitle: 'Previous page (←)',
     pageNextTitle: 'Next page (→)',
     percentTitle: 'Whole-book progress',
-    phTitle: 'Show/hide phonetic & POS',
     noBook: 'No book open',
-    stHint: 'Select text → translate / speak · {prev} / {next} keys turn pages',
+    stHint: 'Select text → speak / copy · {prev} / {next} keys turn pages',
     stReading: '🔊 Reading…',
     lastPage: 'This is the last page',
     firstPage: 'This is the first page',
     lastChapter: 'This is the last chapter',
     firstChapter: 'This is the first chapter',
-    dictTitle: '📚 Dictionary · Translate',
-    dictInputPh: 'Type or select text, press Enter…',
-    dictGo: 'Look up',
-    dictNeedQuery: 'Please enter text to look up',
-    dictEmptyHtml: 'Select text in the reader, or type a query above.<br>All dictionary data is bundled offline in this page.',
-    d_en2cn: 'EN→CN', d_hint_en2cn: 'English words / phrases → Chinese',
-    d_cn2en: 'CN→EN', d_hint_cn2en: 'Chinese words → English',
-    d_zh: 'Chinese defs', d_hint_zh: 'Common Chinese words → Chinese definitions',
-    d_idioms: 'Idioms', d_hint_idioms: '4-character idioms & set phrases',
-    d_chars: 'Hanzi', d_hint_chars: 'Common Chinese characters, plain meanings',
-    tagZh: '中文释义',
-    dictZhEmpty: 'Chinese definitions work for Chinese text',
-    dictZhNone: 'No Chinese definitions for these words yet',
-    dictZhTitle: 'Chinese definitions · {hit} words',
-    dictEnEmpty: 'This query is not English — see the CN→EN tab.',
-    dictEnTitle: 'EN → CN ({hit}/{total} words found)',
-    dictUnknown: 'Unknown words',
-    dictCnEmpty: 'This query is not Chinese — see the EN→CN tab.',
-    dictCnTitle: 'CN → EN ({hit}/{total} tokens found)',
-    dictNoIdiom: 'No idioms found.',
-    dictIdiomTitle: 'Idioms / set phrases ({n} found)',
-    tagIdiom: 'idiom',
-    charsCnOnly: 'Chinese-only: character lookup works for Chinese text.',
-    charsTitle: 'Per-character detail ({hit}/{total} chars covered)',
-    tagChar: 'char',
-    charsMissing: 'Chars not covered',
-    selTranslate: 'Translate',
     selSpeak: 'Speak',
     selCopy: 'Copy',
     copied: 'Copied',
@@ -726,10 +633,7 @@ const I18N_LANGS = {
     pinOffToast: 'Toolbar unpinned: hover near the top of the page to show it',
     setHitZone: 'Tap left/right edges of the page to turn pages',
     setIndent: 'Indent the first line of each paragraph',
-    setSelAction: 'Selection action',
-    setSelPopup: 'Show toolbar (translate / speak)',
-    setSelAuto: 'Auto-open dictionary on selection',
-    setNote: 'Settings & progress are saved to the browser database automatically; "Export backup" includes all books, progress and custom entries.',
+    setNote: 'Settings & progress are saved to the browser database automatically; "Export backup" includes all books, progress and settings.',
     doneBtn: 'Done',
     theme_light: 'Light', theme_sepia: 'Sepia', theme_dark: 'Dark', theme_green: 'Green',
     font_serif: 'Serif (song)', font_kai: 'Kai', font_sans: 'Sans (hei)',
@@ -744,8 +648,8 @@ const I18N_LANGS = {
       '<p>Books and reading positions are stored in the browser IndexedDB automatically and survive refreshes.</p>' +
       '<h4>Moving devices</h4>' +
       '<p>Old device: <b>Export backup</b> → get backup.json; new device: open this page → <b>Import backup</b> → all books + progress restored.</p>' +
-      '<h4>Select · translate</h4>' +
-      '<p>Select any text in the reader and a toolbar offers <b>Translate</b> (EN↔CN, dictionary panel on the right) and <b>Speak</b>. All offline.</p>' +
+      '<h4>Select text</h4>' +
+      '<p>Select text in the reader to <b>Speak</b> it or <b>Copy</b> it to the clipboard.</p>' +
       '<h4>Text-to-speech</h4>' +
       '<p>Uses the browser native speech synthesis; click ▶ to read continuously from the current page with automatic page turns; adjust speed and voice.</p>' +
       '<h4>Shortcuts & gestures</h4>' +
@@ -753,7 +657,7 @@ const I18N_LANGS = {
       '<div class="key-row"><span><kbd>Home</kbd> / <kbd>End</kbd></span><span>Chapter start / end</span></div>' +
       '<div class="key-row"><span>Mobile: swipe left / right</span><span>Turn pages</span></div>' +
       '<div class="key-row"><span>«☰» button</span><span>Open / close the library</span></div>' +
-      '<div class="key-row"><span>Select text</span><span>Translate, speak</span></div>' +
+      '<div class="key-row"><span>Select text</span><span>Speak, copy</span></div>' +
       '<div class="key-row"><span><kbd>📌</kbd></span><span>Pin / auto-hide the toolbar</span></div>' +
       '<p class="muted-text">Shortcuts and the browser tab title can be customized in Reader settings.</p>' +
       '<h4>Performance</h4>' +
@@ -787,12 +691,6 @@ const I18N_LANGS = {
     progOrganize: 'Organizing chapters…',
     progWrite: 'Saving to database…',
     workerErr: 'Worker error: {msg}',
-    customTitleHtml: 'Custom entries <span class="muted-text" style="font-weight:400">(matched first)</span>',
-    cdWordPh: 'word / phrase', cdGlossPh: 'definition',
-    cdAdd: 'Add', cdDel: 'Delete',
-    cdEmpty: 'No custom entries yet — e.g. add notes for proper nouns in web novels.',
-    cdFill: 'Please fill in word and definition',
-    cdAdded: 'Entry added',
     progCollect: 'Collecting data…',
     progReadDb: 'Reading database',
     progPackJson: 'Packing JSON',
@@ -891,11 +789,13 @@ class EventBus {
 /* ---------- 2. 存储层 Storage（抽象接口 + 两种实现） ----------
  *  接口: init / putBook / getBook / getAllBooks / deleteBook /
  *        putChapters / getChapters / deleteChapters /
- *        putPosition / getPosition / getSetting / setSetting /
+ *        putPosition / getPosition / getSetting / setSetting / deleteSettings /
  *        exportAll / importAll / clearAll
  *  默认实现: IndexedDB（浏览器原生数据库，容量大、异步）
  *  降级实现: localStorage（某些受限浏览器环境，容量小，会提示）
  */
+const RETIRED_SETTINGS = new Set(['customDict', 'selAction', 'showPhonetic']);
+
 class IndexedDBAdapter {
   constructor() { this.name = 'novel_reader_db'; this.version = 1; this.db = null; }
   get mode() { return 'indexeddb'; }
@@ -951,6 +851,15 @@ class IndexedDBAdapter {
   }
   async setSetting(key, value) {
     await this._req(this._tx('settings', 'readwrite').put({ key, value, updatedAt: nowStamp() }));
+  }
+  async deleteSettings(keys) {
+    const tx = this.db.transaction('settings', 'readwrite');
+    const store = tx.objectStore('settings');
+    for (const key of keys) store.delete(key);
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+    });
   }
 
   async exportAll() {
@@ -1032,6 +941,15 @@ class LocalStorageAdapter {
   async setSetting(key, value) {
     const all = this._get(this.P + ':settings', {});
     all[key] = value; this._set(this.P + ':settings', all);
+  }
+  async deleteSettings(keys) {
+    const storageKey = this.P + ':settings';
+    const all = this._get(storageKey, {});
+    const existing = Object.keys(all).filter(key => keys.has(key));
+    if (!existing.length) return;
+    for (const key of existing) delete all[key];
+    if (Object.keys(all).length) this._set(storageKey, all);
+    else localStorage.removeItem(storageKey);
   }
   async exportAll() {
     const books = await this.getAllBooks();
